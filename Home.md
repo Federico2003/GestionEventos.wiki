@@ -1,10 +1,10 @@
-Welcome to the GestionEventos wiki!
-
 # PLANORA: Plataforma Integral de Gestión Operativa, Gastronómica y Financiera para Organizadores de Eventos
 
 **Asignatura:** Infraestructura para el Desarrollo Continuo (9º Semestre)  
-**Tipo de Documento:** Propuesta y Especificación Técnica de Proyecto de Grado / Proyecto Final  
+**Tipo de Documento:** Propuesta y Especificación Técnica de Proyecto Final  
 **Nombre del Sistema:** **PLANORA**  
+**Repositorio:** [Federico2003/GestionEventos](https://github.com/Federico2003/GestionEventos)  
+**Project Board:** [PLANORA - Project Board](https://github.com/users/Federico2003/projects/3/views/1)
 
 ---
 
@@ -61,9 +61,9 @@ Como parte de una exploración inicial con una persona con experiencia práctica
 La concurrencia de estas problemáticas demuestra que los aspectos logísticos más críticos comparten un sujeto común: **el asistente al evento**. Centralizar en una plataforma web la relación entre invitados, mesas, menús, alergias, cronogramas y presupuesto permite al organizador mitigar riesgos humanos, eliminar la duplicación de datos y brindar reportes consolidados inmediatos tanto al cliente como al proveedor del banquete.
 
 Desplegar esta solución sobre la infraestructura Serverless de **Cloudflare** (Pages, Workers, D1, R2 y KV) proporciona ventajas estratégicas:
-- **Latencia mínima (<50 ms):** El organizador y sus coordinadores en campo consultan datos en tiempo real desde sus teléfonos móviles sin demoras de red.
+- **Baja latencia:** El cómputo se ejecuta en el centro de datos más cercano al usuario, por lo que el organizador y sus coordinadores en campo consultan datos desde sus teléfonos móviles sin demoras perceptibles.
 - **Cero mantenimiento de servidores:** Se elimina la carga de aprovisionar y parchar máquinas virtuales o contenedores permanentes en la nube.
-- **Costos operativos prácticamente nulos:** Ideal para un modelo SaaS emergente y perfectamente sustentable como proyecto universitario individual.
+- **Costos operativos prácticamente nulos:** El plan gratuito de Cloudflare cubre el volumen esperado del MVP, lo que lo hace sustentable como proyecto universitario individual.
 
 ### 3.3 Delimitación de Alcance: MVP vs. Funcionalidades Futuras
 Para garantizar la viabilidad y excelencia técnica de un desarrollo individual de 9º semestre, se define una frontera estricta entre el MVP y versiones posteriores:
@@ -75,7 +75,7 @@ Para garantizar la viabilidad y excelencia técnica de un desarrollo individual 
   - Conciliación de presupuestos, registro de gastos y semáforo financiero (Verde, Amarillo, Rojo).
   - Directorio de proveedores, contratación de servicios y archivo digital de contratos/comprobantes en Cloudflare R2.
   - Tablero de tareas operativas y cronograma minuto a minuto con validación de choques horarios.
-  - Bebidas y transporte cubiertos de forma pragmática como servicios contratados, tareas y partidas presupuestarias.
+  - Bebidas y transporte cubiertos de forma pragmática como servicios contratados (categoría `transport` / `catering`), tareas y partidas presupuestarias.
 - **Diferido a Funcionalidades Futuras (Post-MVP):**
   - Módulo de logística de flotas en tiempo real (asignación de asientos en buses, tracking GPS y pases de abordar QR).
   - Calculadora predictiva de botellas de licor y control de mermas/descorche en almacén.
@@ -121,7 +121,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 - **Operaciones CRUD:** `addGuest()`, `getGuestById()`, `listGuestsByEvent()`, `updateGuest()`, `removeGuest()`.
 - **Métodos de Negocio:**
   - `registerRsvp(guestId, status, confirmedPlusOnes)`: Actualiza confirmación y valida límite de acompañantes.
-  - `assignTable(guestId, tableNumber, maxCapacity)`: Evalúa algorítmicamente que la suma de personas en la mesa no sobrepase su aforo máximo.
+  - `assignTable(guestId, tableNumber, maxCapacity)`: Evalúa algorítmicamente que la suma de personas en la mesa (titulares + acompañantes ya sentados + el nuevo titular y sus acompañantes) no sobrepase su aforo máximo. En el MVP la capacidad de la mesa se recibe como parámetro; un catálogo de mesas por recinto queda como mejora futura.
   - `registerDietaryProfile(guestId, mealPref, allergies, notes)`: Sella las preferencias gastronómicas y advertencias médicas.
   - `generateCateringDietaryReport(eventId)`: Emite un informe estructurado para el chef/banquetero desglosando: (a) total de platillos por tipo de menú, (b) distribución de comensales por mesa, y (c) alertas críticas de alergias severas geolocalizadas por mesa.
   - `calculateRsvpMetrics(eventId)`: Retorna totales de invitados, confirmados, declinados y porcentaje de asistencia.
@@ -148,7 +148,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 - **Métodos de Negocio:**
   - `calculateBudgetStatus(eventId)`: Computa:
     $$\text{Balance} = \text{Presupuesto Inicial} - \sum \text{Gastos Registrados}$$
-  - `checkBudgetOverrunAlert(eventId)`: Determina el semáforo financiero: Verde ($<90\%$), Amarillo ($90\%-99\%$) o Rojo ($\ge 100\%$ sobrecosto).
+  - `checkBudgetOverrunAlert(eventId)`: Determina el semáforo financiero: Verde ($<90\%$), Amarillo ($\ge 90\%$ y $<100\%$) o Rojo ($\ge 100\%$, sobrecosto).
   - `registerPayment(expenseId, receiptR2Key)`: Transiciona el gasto a `paid`, sella la fecha `paid_at` y vincula el comprobante digital en Cloudflare R2.
 
 ### 8. Componente de Tareas Operativas (`TaskComponent`)
@@ -400,22 +400,22 @@ classDiagram
 
 # 6. Stack Tecnológico
 
-El stack tecnológico ha sido cuidadosamente seleccionado bajo la premisa de **eficiencia en el borde (Edge Computing), tipado estricto de extremo a extremo y cero sobrecarga de servidores**:
+El stack tecnológico ha sido seleccionado bajo la premisa de **eficiencia en el borde (Edge Computing), tipado estricto de extremo a extremo y cero sobrecarga de servidores**:
 
 | Tecnología | Rol en el Proyecto | ¿Por qué se utiliza? | ¿Qué parte del proyecto resuelve? |
 |---|---|---|---|
 | **React 18 + TypeScript + Vite** | Frontend SPA | Ecosistema maduro, compilación ultrarrápida con Vite y tipado estricto. | Interfaz de usuario dinámica para gestión de mesas, comensales y cronogramas. |
 | **Tailwind CSS** | Framework de Estilos | Estilos utilitarios sin peso muerto en bundle y alta velocidad de desarrollo visual. | Diseño profesional y consistente del dashboard con soporte para dispositivos móviles. |
-| **Hono** | Backend API Framework | Microframework (<15 KB) optimizado nativamente para V8 Isolates de Cloudflare Workers. | Enrutamiento veloz, validación de esquemas Zod y middleware de autenticación JWT. |
-| **Cloudflare Workers** | Cómputo Serverless Backend | Tiempos de arranque en frío de 0 ms y ejecución en más de 300 centros de datos globales. | Ejecuta la API sin pagar servidores ni lidiar con clústeres permanentes. |
+| **Hono** | Backend API Framework | Microframework ligero, optimizado para V8 Isolates de Cloudflare Workers y portable a Node.js mediante `@hono/node-server`. | Enrutamiento veloz, validación de esquemas Zod y middleware de autenticación JWT. |
+| **Cloudflare Workers** | Cómputo Serverless Backend | Arranque prácticamente instantáneo sobre V8 Isolates y ejecución distribuida en la red global de Cloudflare. | Ejecuta la API sin pagar servidores ni lidiar con clústeres permanentes. |
 | **Cloudflare D1** | Base de Datos Relacional | Motor SQLite transaccional serverless integrado en la red de Cloudflare. | Almacenamiento ACID de usuarios, eventos, comensales, tareas y finanzas. |
-| **Drizzle ORM** | Capa de Mapeo Relacional | ORM tipado con TypeScript con cero sobrecarga en tiempo de ejecución. | Consultas seguras y generación automática de migraciones SQL para D1. |
+| **Drizzle ORM** | Capa de Mapeo Relacional | ORM tipado con TypeScript con mínima sobrecarga en tiempo de ejecución. | Consultas seguras y generación automática de migraciones SQL para D1. |
 | **Cloudflare R2** | Almacenamiento de Objetos | Compatible con la API de Amazon S3 sin costos de transferencia saliente (*zero egress*). | Custodia de contratos de proveedores en PDF y fotografías de comprobantes de pago. |
-| **Cloudflare KV** | Almacén Clave-Valor | Acceso en memoria con latencia <15 ms distribuido globalmente. | Lista negra de tokens JWT revocados (*logout*) y control de tasa de peticiones. |
+| **Cloudflare KV** | Almacén Clave-Valor | Lecturas de baja latencia distribuidas globalmente (consistencia eventual). | Lista negra de tokens JWT revocados (*logout*) y contadores básicos de peticiones. |
 | **Vitest** | Framework de Testing | Compatible de forma nativa con ESM y TypeScript; rápida ejecución paralela. | Pruebas unitarias de la lógica matemática de presupuestos y aforo de mesas. |
 | **Git & GitHub** | Control de Versiones | Estándar global de gestión de código fuente colaborativo. | Trazabilidad del desarrollo, revisión de Pull Requests y ramas de trabajo. |
 | **GitHub Actions** | Automatización CI/CD | Orquestador de integración continua integrado nativamente en GitHub. | Ejecución automatizada de pruebas, linter, builds y despliegues sin intervención manual. |
-| **Docker & Docker Hub** | Contenedores y Registro OCI | Construcción multi-stage de imágenes y registro público de artefactos. | Entorno de build y pruebas 100% reproducible y cumplimiento con la rúbrica académica. |
+| **Docker & Docker Hub** | Contenedores y Registro OCI | Construcción multi-stage de imágenes y registro público de artefactos. | Entorno de desarrollo local y de pruebas 100% reproducible; distribución de imágenes versionadas. |
 
 ---
 
@@ -423,16 +423,11 @@ El stack tecnológico ha sido cuidadosamente seleccionado bajo la premisa de **e
 
 > [!NOTE]
 > **Aclaración de Arquitectura:**  
-> Cloudflare Workers **NO ejecuta contenedores Docker en tiempo de ejecución**; se ejecuta sobre **V8 Isolates** nativos. Docker se utiliza en el pipeline de desarrollo y CI/CD para compilar y probar la aplicación en un entorno idéntico y publicar las imágenes en Docker Hub para cumplir los requerimientos de la materia.
+> Cloudflare Workers **NO ejecuta contenedores Docker en tiempo de ejecución**; se ejecuta sobre **V8 Isolates** nativos. Docker se utiliza para tres fines: (1) entorno de desarrollo local hermético con Docker Compose, (2) compilación y pruebas reproducibles en el pipeline de CI, y (3) publicación de imágenes versionadas en Docker Hub como artefacto distribuible (por ejemplo, para ejecutar la aplicación completa en cualquier máquina con un solo `docker compose up`). El despliegue a producción se realiza con Wrangler.
 
 ### 7.1 Diagrama de Infraestructura Cloud en Producción (Cloudflare Native)
 
-El siguiente diagrama representa de forma limpia, simétrica y vertical la arquitectura física y de red en el entorno de producción de **Cloudflare**, mostrando el flujo ordenado de solicitudes desde el usuario hasta la capa de persistencia en el Edge:
-
-![Diagrama de Infraestructura Cloud en Producción](./images/diagrama-infraestructura.png)
-
-<details>
-<summary><b>Ver código fuente Mermaid del Diagrama de Infraestructura</b></summary>
+El siguiente diagrama representa la arquitectura física y de red en el entorno de producción de **Cloudflare**, mostrando el flujo de solicitudes desde el usuario hasta la capa de persistencia en el Edge:
 
 ```mermaid
 %%{init: {
@@ -455,47 +450,33 @@ El siguiente diagrama representa de forma limpia, simétrica y vertical la arqui
   }
 }}%%
 flowchart TD
-    %% ========================================================
-    %% CAPA 1: CLIENTES Y USUARIOS
-    %% ========================================================
     subgraph Tier1["1. Capa de Clientes / Usuarios"]
         Users["👤 Usuarios Finales (Wedding Planners / Clientes)\nNavegadores Web & Dispositivos Móviles"]
     end
 
-    %% ========================================================
-    %% CAPA 2: PERÍMETRO Y SEGURIDAD CLOUDFLARE
-    %% ========================================================
     subgraph Tier2["2. Perímetro de Red Global Cloudflare (Anycast Edge)"]
         WAF["🛡️ Cloudflare Anycast DNS & WAF\nTerminación TLS 1.3 / Mitigación DDoS / Enrutamiento Global"]
     end
 
-    %% ========================================================
-    %% CAPA 3: CÓMPUTO SERVERLESS
-    %% ========================================================
     subgraph Tier3["3. Capa de Cómputo y Aplicación (Serverless Edge)"]
         Pages["💻 Cloudflare Pages\nFrontend SPA (React 18 + Vite)\nDistribución Global de Assets"]
-        Workers["⚡ Cloudflare Workers\nBackend REST API (Hono Framework)\nRuntime V8 Isolates (0ms Cold Start)"]
+        Workers["⚡ Cloudflare Workers\nBackend REST API (Hono Framework)\nRuntime V8 Isolates"]
     end
 
-    %% ========================================================
-    %% CAPA 4: PERSISTENCIA EN EL BORDE
-    %% ========================================================
     subgraph Tier4["4. Capa de Persistencia y Almacenamiento (Edge Storage)"]
         D1[("🗄️ Cloudflare D1\nBase de Datos SQLite ACID\nTablas: Events, Guests, Expenses")]
         R2[("🪣 Cloudflare R2\nObject Storage (Compatible S3)\nPDFs Contratos y Comprobantes")]
-        KV[("⚡ Cloudflare KV\nAlmacén Clave-Valor en Memoria\nBlacklist JWT y Rate Limiting")]
+        KV[("⚡ Cloudflare KV\nAlmacén Clave-Valor\nBlacklist JWT y Rate Limiting")]
     end
 
-    %% Flujos de Red y Bindings Nativos Descendentes (Sintaxis Simétrica Sin Cruces)
     Users -->|"1. Petición HTTPS"| WAF
     WAF -->|"2. Servir Assets Web (/)"| Pages
     WAF -->|"3. Consumo REST API (/api/v1/*)"| Workers
-    
+
     Workers -->|"Binding env.DB (SQL)"| D1
     Workers -->|"Binding env.STORAGE (Put/Get)"| R2
     Workers -->|"Binding env.KV_CACHE"| KV
 
-    %% Estilos de Nodos en Color Blanco Puro
     classDef whiteNode fill:#ffffff,stroke:#1e293b,stroke-width:1.5px,color:#0f172a;
     class Users,WAF,Pages,Workers,D1,R2,KV whiteNode;
 
@@ -504,18 +485,12 @@ flowchart TD
     style Tier3 fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
     style Tier4 fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
 ```
-</details>
 
 ---
 
-### 7.2 Diagrama del Ciclo de Vida DevOps y Despliegue Continuo (CI/CD)
+### 7.2 Diagrama de Deployment y Pipeline CI/CD
 
-Para evitar cruces de líneas y mantener una representación simétrica e intuitiva, el flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a **Cloudflare** se estructura en un pipeline continuo:
-
-![Diagrama de Deployment y Pipeline CI/CD](./images/diagrama-deployment.png)
-
-<details>
-<summary><b>Ver código fuente Mermaid del Diagrama de Deployment</b></summary>
+El flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a **Cloudflare** se estructura en un pipeline continuo:
 
 ```mermaid
 %%{init: {
@@ -538,7 +513,6 @@ Para evitar cruces de líneas y mantener una representación simétrica e intuit
   }
 }}%%
 flowchart LR
-    %% ETAPA 1: DESARROLLO
     subgraph DEV["1. Desarrollo Local"]
         DevStation["💻 Estación de Trabajo\n(VS Code / TypeScript)"]
         GitRepo["📦 Git Local\n(Conventional Commits)"]
@@ -547,32 +521,27 @@ flowchart LR
         DevStation --> DockerEnv
     end
 
-    %% ETAPA 2: CI EN GITHUB ACTIONS
     subgraph CICD["2. CI/CD (GitHub Actions)"]
         GitHub["🐙 GitHub Repo\n(Ramas: main / develop)"]
-        TestStage["🧪 Vitest Tests & Lint\n(Cobertura >= 85%)"]
+        TestStage["🧪 Lint + Typecheck + Vitest\n(Cobertura >= 85%)"]
         DockerStage["🐳 Docker Build\n(Multi-Stage Alpine)"]
         GitHub --> TestStage --> DockerStage
     end
 
-    %% ETAPA 3: REGISTRO DOCKER HUB
     subgraph REGISTRY["3. Registro OCI"]
         DockerHub[("📦 Docker Hub\nuser/planora-api\nuser/planora-frontend")]
     end
 
-    %% ETAPA 4: DESPLIEGUE CLOUDFLARE
-    subgraph DEPLOY["4. Despliegue Producción"]
-        WranglerCLI["🚀 Wrangler CLI\n(IaC Automatizado)"]
-        CloudflareEdge["🌐 Cloudflare Live\n(Workers API + Pages UI)"]
+    subgraph DEPLOY["4. Despliegue Producción (solo main)"]
+        WranglerCLI["🚀 Wrangler CLI\n(d1 migrations + deploy)"]
+        CloudflareEdge["🌐 Cloudflare Live\n(Workers API + Pages UI + D1)"]
         WranglerCLI --> CloudflareEdge
     end
 
-    %% Conexiones entre etapas
     GitRepo -->|"git push"| GitHub
     DockerStage -->|"docker push"| DockerHub
     DockerStage -->|"Dispara Despliegue"| WranglerCLI
 
-    %% Estilos de Nodos en Color Blanco Puro
     classDef whiteNode fill:#ffffff,stroke:#1e293b,stroke-width:1.5px,color:#0f172a;
     class DevStation,GitRepo,DockerEnv,GitHub,TestStage,DockerStage,DockerHub,WranglerCLI,CloudflareEdge whiteNode;
 
@@ -581,13 +550,14 @@ flowchart LR
     style REGISTRY fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
     style DEPLOY fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
 ```
-</details>
 
 ---
 
-### 7.3 Diagrama de Infraestructura con Servicios e Íconos de Azure (Cumplimiento de Rúbrica)
+### 7.3 Diagrama de Infraestructura Homologado a Microsoft Azure
 
-Para cumplir con el criterio de evaluación docente (*"Recursos: Diagrama de infraestructura, usando los iconos de Azure"*), a continuación se presenta la homologación exacta de la arquitectura de **PLANORA** mapeada a los servicios equivalentes del catálogo de **Microsoft Azure Architecture Icons**:
+Para facilitar la lectura de la arquitectura con servicios de referencia del catálogo de **Microsoft Azure**, se presenta la homologación de **PLANORA** con sus servicios equivalentes:
+
+<!-- Si el profesor exige los íconos oficiales de Azure, sustituir este Mermaid por una imagen hecha en diagrams.net con la librería "Azure" y subirla a la Wiki. -->
 
 ```mermaid
 %%{init: {
@@ -600,32 +570,27 @@ Para cumplir con el criterio de evaluación docente (*"Recursos: Diagrama de inf
   }
 }}%%
 flowchart TD
-    %% NIVEL 1: CLIENTES
     subgraph AzureTier1 ["1. Capa de Acceso y Clientes"]
-        AzureUsers["👤 General / Users (Azure Icon)\n(Wedding Planners, Clientes y Administradores)\nNavegadores Web & Móviles"]
+        AzureUsers["👤 Users\n(Wedding Planners, Clientes y Administradores)\nNavegadores Web & Móviles"]
     end
 
-    %% NIVEL 2: PERÍMETRO Y SEGURIDAD AZURE
     subgraph AzureTier2 ["2. Perímetro de Red Global y Seguridad"]
-        AzureDNS["🌐 Azure DNS\n(Resolución de Nombres Anycast Global)"]
-        AzureWAF["🛡️ Azure Front Door + Azure WAF\n(Terminación TLS 1.3 / Mitigación DDoS / Enrutamiento)"]
+        AzureDNS["🌐 Azure DNS\n(Resolución de Nombres)"]
+        AzureWAF["🛡️ Azure Front Door + Azure WAF\n(Terminación TLS / Mitigación DDoS / Enrutamiento)"]
         AzureDNS --> AzureWAF
     end
 
-    %% NIVEL 3: CÓMPUTO SERVERLESS AZURE
     subgraph AzureTier3 ["3. Capa de Cómputo y Aplicación (Serverless)"]
-        AzureStaticWeb["💻 Azure Static Web Apps (Equivalente Cloudflare Pages)\nFrontend SPA: React 18 + Vite"]
-        AzureFunctions["⚡ Azure Functions (Equivalente Cloudflare Workers)\nBackend REST API: Hono Framework (V8 Runtime)"]
+        AzureStaticWeb["💻 Azure Static Web Apps (≈ Cloudflare Pages)\nFrontend SPA: React 18 + Vite"]
+        AzureFunctions["⚡ Azure Functions (≈ Cloudflare Workers)\nBackend REST API: Hono Framework"]
     end
 
-    %% NIVEL 4: PERSISTENCIA Y ALMACENAMIENTO AZURE
     subgraph AzureTier4 ["4. Capa de Persistencia y Almacenamiento"]
-        AzureSQL[("🗄️ Azure SQL Database Serverless (Equivalente D1)\nBase de Datos Relacional ACID: Events, Guests, Expenses")]
-        AzureBlob[("🪣 Azure Blob Storage (Equivalente R2)\nAlmacén de Objetos: PDFs Contratos y Comprobantes")]
-        AzureRedis[("⚡ Azure Cache for Redis (Equivalente KV)\nAlmacén Clave-Valor en Memoria: Blacklist JWT y Sesiones")]
+        AzureSQL[("🗄️ Azure SQL Database Serverless (≈ D1)\nBase de Datos Relacional ACID")]
+        AzureBlob[("🪣 Azure Blob Storage (≈ R2)\nPDFs Contratos y Comprobantes")]
+        AzureRedis[("⚡ Azure Cache for Redis (≈ KV)\nBlacklist JWT y Rate Limiting")]
     end
 
-    %% Flujos de Red y Conectividad
     AzureUsers -->|"Peticiones HTTPS"| AzureDNS
     AzureWAF -->|"Ruta: / (Assets Web)"| AzureStaticWeb
     AzureWAF -->|"Ruta: /api/v1/*"| AzureFunctions
@@ -642,43 +607,43 @@ flowchart TD
     style AzureTier4 fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
 ```
 
-#### Tabla de Equivalencias y Recursos Homologados con Azure:
+#### Tabla de Equivalencias con Azure:
 
-| Componente de PLANORA | Recurso Cloudflare | Ícono Equivalente Azure | Propósito y Rol en el Sistema |
+| Componente de PLANORA | Recurso Cloudflare | Servicio Equivalente Azure | Propósito y Rol en el Sistema |
 |---|---|---|---|
 | **Usuarios / Acceso** | Navegadores Web/Móvil | `General / Users` | Wedding Planners y anfitriones interactuando con la plataforma. |
 | **Frontend Web** | Cloudflare Pages | `Azure Static Web Apps` | Hospedaje y distribución global de la SPA React 18 + Vite. |
-| **DNS y Enrutamiento** | Cloudflare Anycast DNS | `Azure DNS` | Resolución de nombres con latencia mínima en el borde. |
-| **Seguridad Perimetral** | Cloudflare WAF & DDoS | `Azure Web Application Firewall (WAF)` | Inspección de paquetes, mitigación de ataques y terminación TLS. |
-| **Cómputo Serverless** | Cloudflare Workers | `Azure Functions` | Ejecución de la API REST de Hono con tiempo de arranque en frío de 0 ms. |
+| **DNS y Enrutamiento** | Cloudflare Anycast DNS | `Azure DNS` | Resolución de nombres con latencia mínima. |
+| **Seguridad Perimetral** | Cloudflare WAF & DDoS | `Azure Front Door + WAF` | Inspección de tráfico, mitigación de ataques y terminación TLS. |
+| **Cómputo Serverless** | Cloudflare Workers | `Azure Functions` | Ejecución de la API REST de Hono. |
 | **Base de Datos** | Cloudflare D1 (SQLite) | `Azure SQL Database Serverless` | Persistencia relacional ACID para usuarios, eventos, comensales y gastos. |
-| **Almacenamiento Objetos**| Cloudflare R2 | `Azure Blob Storage` | Custodia de contratos PDF de proveedores y comprobantes fotográficos. |
-| **Caché y Sesiones** | Cloudflare KV | `Azure Cache for Redis` | Almacén en memoria para revocación inmediata de JWT y control de peticiones. |
+| **Almacenamiento Objetos** | Cloudflare R2 | `Azure Blob Storage` | Custodia de contratos PDF de proveedores y comprobantes fotográficos. |
+| **Caché y Sesiones** | Cloudflare KV | `Azure Cache for Redis` | Lista negra de JWT revocados y control de peticiones. |
 
 ---
 
 ### 7.4 Estrategia de Registro y Publicación en Docker Hub
 
-Para cumplir con el estándar de infraestructura y reproducibilidad hermética, el proyecto empaqueta sus componentes como imágenes OCI estandarizadas y las publica de forma automatizada en **Docker Hub**:
+El proyecto empaqueta sus componentes como imágenes OCI estandarizadas y las publica de forma automatizada en **Docker Hub**:
 
 - **Organización y Nombres de Repositorio:**
-  - `docker.io/<usuario>/planora-api`: Imagen multi-stage basada en `node:20-alpine` conteniendo el backend de Hono compilado y optimizado.
-  - `docker.io/<usuario>/planora-frontend`: Imagen basada en `nginx:alpine` conteniendo los assets estáticos de React 18 precompilados por Vite.
+  - `docker.io/<usuario>/planora-api`: Imagen multi-stage basada en `node:20-alpine`. La API de Hono se ejecuta dentro del contenedor con el adaptador `@hono/node-server`, usando la misma lógica de dominio que corre en Workers. Incluye `HEALTHCHECK` contra `/api/v1/health`.
+  - `docker.io/<usuario>/planora-frontend`: Imagen basada en `nginx:alpine` conteniendo únicamente los assets estáticos de React 18 precompilados por Vite (carpeta `dist`).
 - **Estrategia de Etiquetado (*Tagging*):**
-  - `latest`: Representa la versión estable más reciente integrada en la rama `main`.
-  - `<commit-sha>` (ej. `sha-7a8b9c0`): Garantiza inmutabilidad y trazabilidad para auditorías docentes y despliegues reproducibles.
+  - `latest`: Versión estable más reciente integrada en la rama `main`.
+  - `sha-<commit>` (ej. `sha-7a8b9c0`): Etiqueta inmutable que permite auditar qué commit originó cada imagen.
   - `v1.0.0`: Versiones semánticas (*Semantic Versioning*) asociadas a cada Release oficial.
 - **Automatización CI/CD:**  
-  El workflow de GitHub Actions se autentica contra Docker Hub mediante secretos cifrados (`DOCKER_USERNAME` y `DOCKER_TOKEN`), compila las imágenes en paralelo y ejecuta el push únicamente tras la aprobación de todas las pruebas unitarias.
+  El workflow de GitHub Actions se autentica contra Docker Hub mediante secretos cifrados (`DOCKER_USERNAME` y `DOCKER_TOKEN`), compila las imágenes en paralelo con Docker Buildx y ejecuta el push únicamente tras la aprobación de lint, typecheck y pruebas unitarias.
 
 ---
 
 ### 7.5 Estrategia de Ramas Git y Flujo de Trabajo
 
-Se implementa un modelo de **Git Flow Adaptado y Pragmático**, balanceando el máximo rigor de control de versiones con la agilidad requerida para un desarrollo individual:
+Se implementa un modelo de **Git Flow Adaptado**, balanceando el rigor de control de versiones con la agilidad requerida para un desarrollo individual:
 
 - **Ramas Troncales Protegidas:**
-  - `main`: Código productivo 100% probado. Protegida contra *direct pushes*; únicamente recibe cambios mediante *Pull Requests* aprobados desde `develop` o ramas `hotfix/*`.
+  - `main`: Código productivo 100% probado. Protegida contra *direct pushes*; únicamente recibe cambios mediante *Pull Requests* desde `develop` o ramas `hotfix/*`. Cada merge a `main` dispara el despliegue a Cloudflare.
   - `develop`: Rama de integración activa donde convergen las nuevas funcionalidades terminadas.
 - **Ramas Efímeras de Trabajo:**
   - `feature/<issue-id>-<slug>` (ej. `feature/06-event-lifecycle`): Creadas desde `develop` para desarrollar un Issue específico.
@@ -688,20 +653,35 @@ Se implementa un modelo de **Git Flow Adaptado y Pragmático**, balanceando el m
   - Formato: `<tipo>(<alcance>): <descripción>` (ej. `feat(budget): add overage warning calculation`).
   - Tipos admitidos: `feat`, `fix`, `docs`, `style`, `refactor`, `test`, `chore`.
 - **Integración Obligatoria por Pull Request:**
-  - Ningún código se fusiona sin pasar los *Status Checks* de GitHub Actions (Linter ESLint, verificación de tipos TypeScript y $\ge 85\%$ de cobertura en pruebas Vitest).
+  - Ningún código se fusiona sin pasar los *Status Checks* de GitHub Actions (ESLint, verificación de tipos TypeScript y $\ge 85\%$ de cobertura en pruebas Vitest).
+  - Cada PR referencia su Issue (`Closes #NN`) para que el Board avance automáticamente.
 
----
+```mermaid
+gitGraph
+    commit id: "init"
+    branch develop
+    checkout develop
+    commit id: "setup monorepo"
+    branch feature/06-event-lifecycle
+    checkout feature/06-event-lifecycle
+    commit id: "feat(event): state machine"
+    commit id: "test(event): transitions"
+    checkout develop
+    merge feature/06-event-lifecycle
+    branch feature/10-budget-engine
+    checkout feature/10-budget-engine
+    commit id: "feat(budget): traffic light"
+    checkout develop
+    merge feature/10-budget-engine
+    checkout main
+    merge develop tag: "v1.0.0"
+```
 
 ---
 
 # 8. Plan de Trabajo
 
-El desarrollo del proyecto se organiza en **8 Fases de Ingeniería** secuenciales y lógicas:
-
-![Plan de Trabajo Gantt](./images/plan-de-trabajo-gantt.png)
-
-<details>
-<summary><b>Ver código fuente Mermaid del Diagrama de Gantt</b></summary>
+El desarrollo del proyecto se organiza en **8 Fases de Ingeniería** que agrupan los **10 Milestones** del Project Board (ver tabla de relación más abajo):
 
 ```mermaid
 %%{init: {
@@ -735,7 +715,7 @@ gantt
     dateFormat  YYYY-MM-DD
     axisFormat  %d/%m
     todayMarker off
-    
+
     section F1: Análisis
     Casos de Uso, D1 DDL y UML        :done, 2026-10-04, 2026-10-10
     section F2: Base Proyecto
@@ -748,12 +728,24 @@ gantt
     Enlace R2, D1 y Manejo Global     :2026-11-05, 2026-11-12
     section F6: Pruebas
     Unit Tests Vitest (>=85%)         :2026-11-12, 2026-11-17
-    section F7: CI/CD Docker
-    Dockerfiles, Docker Hub, Actions  :2026-11-17, 2026-11-21
+    section F7: CI/CD, Docker y Deploy
+    Dockerfiles, Docker Hub, Actions, Wrangler :2026-11-17, 2026-11-21
     section F8: Documentación
-    Entrega Word y Presentación       :2026-11-21, 2026-11-24
+    Entrega Final y Presentación      :2026-11-21, 2026-11-24
 ```
-</details>
+
+### Relación Fases ↔ Milestones ↔ Issues
+
+| Fase | Periodo | Milestones | Issues |
+|---|---|---|---|
+| **F1 — Análisis y Diseño** | 04/10 – 10/10 | (Diseño previo al Board) | — |
+| **F2 — Base del Proyecto** | 10/10 – 16/10 | M1, M2 | #01, #02 |
+| **F3 — Backend API y Dominio** | 16/10 – 26/10 | M3, M4, M5 (backend) | #03 – #13 |
+| **F4 — Frontend SPA** | 26/10 – 05/11 | M4, M5 (frontend) | #14, #15 |
+| **F5 — Integración** | 05/11 – 12/11 | M5 | #09 (R2), integración de #15 |
+| **F6 — Pruebas Unitarias** | 12/11 – 17/11 | M6 | #16 |
+| **F7 — CI/CD, Docker y Deploy** | 17/11 – 21/11 | M7, M8, M9 | #17 – #21 |
+| **F8 — Documentación y Cierre** | 21/11 – 24/11 | M10 | #22, #23 |
 
 ### Detalle de Fases (Calendario Oficial: 04/10/2026 al 24/11/2026):
 - **Fase 1 — Análisis y Diseño (04/10/2026 – 10/10/2026):**  
@@ -765,28 +757,28 @@ gantt
   *Entregables:* Repositorio base con build tipado sin errores.  
   *Dependencias:* Fase 1.
 - **Fase 3 — Backend API y Dominio (16/10/2026 – 26/10/2026):**  
-  *Objetivo:* Desarrollar API REST con Hono y servicios de dominio (`EventService`, `GuestService`, `BudgetService`).  
-  *Entregables:* Endpoints REST funcionales en local con Miniflare.  
+  *Objetivo:* Desarrollar API REST con Hono y los servicios de dominio de cada componente.  
+  *Entregables:* Endpoints REST funcionales en local con `wrangler dev`.  
   *Dependencias:* Fase 2.
 - **Fase 4 — Frontend SPA (26/10/2026 – 05/11/2026):**  
   *Objetivo:* Construir la interfaz de usuario en React 18, Vite y Tailwind CSS.  
   *Entregables:* Pantallas de Dashboard, Eventos, Invitados (con asignación de mesas, menús y alergias) y Finanzas.  
   *Dependencias:* Fase 3.
-- **Fase 5 — Integración y Motor Financiero (05/11/2026 – 12/11/2026):**  
+- **Fase 5 — Integración (05/11/2026 – 12/11/2026):**  
   *Objetivo:* Conectar el frontend con el backend y validar subida de contratos y comprobantes a Cloudflare R2.  
   *Entregables:* Flujo end-to-end probado en desarrollo local.  
   *Dependencias:* Fase 4.
 - **Fase 6 — Pruebas Unitarias y Calidad (12/11/2026 – 17/11/2026):**  
-  *Objetivo:* Desarrollar suites de pruebas unitarias en Vitest para lógica financiera, RSVP y choques de agenda.  
+  *Objetivo:* Completar y consolidar las suites de Vitest para lógica financiera, RSVP, mesas, catering y choques de agenda (las pruebas de cada módulo se escriben junto con su Issue; esta fase cierra la cobertura).  
   *Entregables:* Reporte de cobertura $\ge 85\%$ en servicios de dominio.  
   *Dependencias:* Fase 5.
-- **Fase 7 — CI/CD y Docker (17/11/2026 – 21/11/2026):**  
-  *Objetivo:* Automatizar construcción multi-stage de imágenes Docker, publicación en Docker Hub y despliegue a Cloudflare.  
-  *Entregables:* Imágenes públicas en Docker Hub y pipeline de GitHub Actions en verde.  
+- **Fase 7 — CI/CD, Docker y Despliegue (17/11/2026 – 21/11/2026):**  
+  *Objetivo:* Automatizar construcción multi-stage de imágenes Docker, publicación en Docker Hub y despliegue a Cloudflare con Wrangler.  
+  *Entregables:* Imágenes públicas en Docker Hub, pipeline de GitHub Actions en verde y aplicación desplegada.  
   *Dependencias:* Fase 6.
 - **Fase 8 — Documentación Final y Cierre (21/11/2026 – 24/11/2026):**  
-  *Objetivo:* Consolidar el documento final para Word, preparar diapositivas ejecutivas y guion de defensa.  
-  *Entregables:* Documento final, diapositivas y repositorio listo para entrega.  
+  *Objetivo:* Consolidar la documentación final, preparar diapositivas ejecutivas y guion de defensa.  
+  *Entregables:* Documento final (Wiki + PDF), diapositivas y repositorio listo para entrega.  
   *Dependencias:* Fase 7.
 
 ---
@@ -794,9 +786,9 @@ gantt
 # 9. Pruebas del Sistema (Estrategia y Especificación de Casos de Prueba)
 
 ### 9.1 Estrategia de Aseguramiento de Calidad
-El aseguramiento de calidad de **PLANORA** se fundamenta en pruebas automatizadas ejecutadas sobre el motor de ejecución de pruebas **Vitest** (compatible nativamente con TypeScript y módulos ESM en el entorno de Cloudflare Workers). 
+El aseguramiento de calidad de **PLANORA** se fundamenta en pruebas automatizadas ejecutadas con **Vitest** (compatible nativamente con TypeScript y módulos ESM).
 
-La estrategia prioriza la verificación de la **capa de dominio y lógica de negocio pura** bajo el paradigma de *Clean Architecture*. De este modo, los algoritmos críticos (cálculos financieros, asignación de aforos de mesas, segregación de dietas médicas y detección de conflictos de agenda) son evaluados de forma aislada en memoria, sin incurrir en dependencias lentas de red o bases de datos físicas, garantizando una ejecución ultrarrápida (<2 segundos) tanto en desarrollo local como en el pipeline de Integración Continua (CI) en GitHub Actions.
+La estrategia prioriza la verificación de la **capa de dominio y lógica de negocio pura** bajo el paradigma de *Clean Architecture*. Los algoritmos críticos (cálculos financieros, aforo de mesas, segregación de dietas médicas y detección de conflictos de agenda) se evalúan de forma aislada en memoria, sustituyendo D1, R2 y KV por dobles de prueba (*mocks*) que implementan los mismos puertos. Esto permite una ejecución de segundos tanto en desarrollo local como en el pipeline de CI en GitHub Actions. Las pruebas de middleware (CP-SEC-05) se ejecutan con `@cloudflare/vitest-pool-workers` sobre el runtime de Workers.
 
 - **Meta de Cobertura de Código:** $\ge 85\%$ en servicios de dominio y reglas de negocio; $\ge 75\%$ a nivel global.
 - **Criterio de Aceptación:** El 100% de los casos de prueba deben finalizar en estado exitoso (*Passing*) previo a la integración de ramas o despliegues productivos.
@@ -806,117 +798,135 @@ La estrategia prioriza la verificación de la **capa de dominio y lógica de neg
 ### 9.2 Descripción Detallada de Casos de Prueba
 
 #### Caso de Prueba 1: Conciliación Financiera y Semáforo de Presupuesto (`CP-FIN-01`)
-- **Módulo / Componente:** `BudgetCalculator` / `ExpenseService` (Módulo de Presupuesto y Gastos).
-- **Propósito:** Validar que el motor financiero compute con precisión el balance remanente, el porcentaje ejecutado de inversión y la activación del semáforo preventivo de sobrecosto conforme a los umbrales de negocio establecidos.
+- **Módulo / Componente:** `BudgetComponent` / `ExpenseComponent` — métodos `calculateBudgetStatus()` y `checkBudgetOverrunAlert()`.
+- **Propósito:** Validar que el motor financiero compute con precisión el balance remanente, el porcentaje ejecutado y la activación del semáforo preventivo de sobrecosto conforme a los umbrales de negocio.
 - **Precondiciones:** Evento registrado con un presupuesto base pactado con el cliente.
 - **Escenarios de Prueba Evaluados:**
   1. **Escenario 1.1 — Margen Seguro (Semáforo Verde):**  
-     *Entrada:* Presupuesto inicial de \$100,000 MXN; gastos registrados y confirmados por \$45,000 MXN.  
+     *Entrada:* Presupuesto inicial de \$100,000 MXN; gastos registrados por \$45,000 MXN.  
      *Ejecución:* El servicio calcula el balance remanente y el porcentaje ejecutado (\$55,000 MXN restantes, 45.0% consumido).  
-     *Resultado Esperado:* Estado del semáforo en `verde` y bandera de sobrecosto inactiva (`isOverrun = false`).
+     *Resultado Esperado:* Semáforo `verde` y `isOverrun = false`.
   2. **Escenario 1.2 — Alerta Preventiva (Semáforo Amarillo):**  
-     *Entrada:* Presupuesto inicial de \$100,000 MXN; gastos registrados acumulados por \$92,000 MXN.  
+     *Entrada:* Presupuesto inicial de \$100,000 MXN; gastos acumulados por \$92,000 MXN.  
      *Ejecución:* El consumo alcanza el 92.0%, sobrepasando el umbral preventivo del 90%.  
-     *Resultado Esperado:* Estado del semáforo en `amarillo`, bandera `isOverrun = false`, y generación de advertencia visual para restringir nuevas contrataciones no planificadas.
+     *Resultado Esperado:* Semáforo `amarillo`, `isOverrun = false` y advertencia visual para restringir nuevas contrataciones no planificadas.
   3. **Escenario 1.3 — Sobrecosto Crítico (Semáforo Rojo):**  
      *Entrada:* Presupuesto inicial de \$50,000 MXN; gastos registrados por \$55,000 MXN.  
-     *Ejecución:* El gasto total rebasa el 100% pactado (110.0% consumido, balance deficitario de -\$5,000 MXN).  
-     *Resultado Esperado:* Estado del semáforo en `rojo`, activación inmediata de la bandera de sobrecosto (`isOverrun = true`) y emisión de alerta crítica de déficit presupuestal.
-  4. **Escenario 1.4 — Validación Defensiva (Caso Borde de Presupuesto en Cero):**  
-     *Entrada:* Evento sin presupuesto inicial asignado (\$0 MXN) que registra un gasto operativo imprevisto de \$1,500 MXN.  
+     *Ejecución:* El gasto total rebasa el 100% pactado (110.0% consumido, balance de -\$5,000 MXN).  
+     *Resultado Esperado:* Semáforo `rojo`, `isOverrun = true` y alerta crítica de déficit presupuestal.
+  4. **Escenario 1.4 — Validación Defensiva (Presupuesto en Cero):**  
+     *Entrada:* Evento sin presupuesto inicial (\$0 MXN) que registra un gasto imprevisto de \$1,500 MXN.  
      *Ejecución:* Algoritmo defensivo que previene divisiones por cero (`NaN` o `Infinity`).  
-     *Resultado Esperado:* El balance refleja con precisión -\$1,500 MXN y activa el semáforo en `rojo` sin interrumpir la ejecución del sistema.
+     *Resultado Esperado:* Balance de -\$1,500 MXN y semáforo `rojo` sin interrumpir la ejecución del sistema.
+  5. **Escenario 1.5 — Valores Límite Exactos:**  
+     *Entrada:* Presupuesto de \$100,000 MXN con tres conjuntos de gastos: \$89,999, \$90,000 y \$100,000 MXN.  
+     *Ejecución:* Se evalúa el semáforo en cada frontera de umbral.  
+     *Resultado Esperado:* `verde` (89.999%), `amarillo` (90.0% exacto) y `rojo` con `isOverrun = true` (100.0% exacto).
 
 ---
 
 #### Caso de Prueba 2: Control de Aforo y Asignación de Mesas (`CP-MES-02`)
-- **Módulo / Componente:** `GuestService` / `TableService` (Módulo de Invitados y Logística de Salón).
-- **Propósito:** Comprobar que el algoritmo de distribución de salón respete estrictamente la capacidad física máxima de cada mesa, considerando tanto al invitado titular como a sus acompañantes confirmados (+1s).
-- **Precondiciones:** Mesas del recinto dadas de alta con su capacidad nominal de sillas.
+- **Módulo / Componente:** `GuestComponent` — método `assignTable(guestId, tableNumber, maxCapacity)`.
+- **Propósito:** Comprobar que la asignación respete estrictamente la capacidad física máxima de cada mesa, considerando al invitado titular y a sus acompañantes confirmados (+1s).
+- **Precondiciones:** Invitados del evento con RSVP registrado; la ocupación actual de la mesa se calcula a partir de los invitados ya asignados a ese `tableNumber`.
 - **Escenarios de Prueba Evaluados:**
   1. **Escenario 2.1 — Asignación Válida con Acompañante:**  
-     *Entrada:* Mesa #4 con capacidad máxima de 10 personas; actualmente ocupada por 6 personas. Se asigna a un invitado titular que confirmó 1 acompañante adicional (+1).  
-     *Ejecución:* El sistema calcula la ocupación total resultante ($6 \text{ sentados} + 1 \text{ titular} + 1 \text{ acompañante} = 8 \text{ personas}$).  
-     *Resultado Esperado:* Asignación autorizada exitosamente (`true`), asociando al invitado a la mesa y actualizando el aforo ocupado a 8 comensales.
+     *Entrada:* Mesa #4 con `maxCapacity = 10`; actualmente ocupada por 6 personas. Se asigna a un invitado titular que confirmó 1 acompañante (+1).  
+     *Ejecución:* El sistema calcula la ocupación resultante ($6 + 1 + 1 = 8$ personas).  
+     *Resultado Esperado:* Asignación autorizada (`true`) y ocupación de la mesa actualizada a 8 comensales.
   2. **Escenario 2.2 — Rechazo por Sobrecupo:**  
-     *Entrada:* Mesa #2 con capacidad máxima de 10 personas; ocupada actualmente por 9 personas. Se intenta asignar a un invitado que confirmó 2 acompañantes (+2).  
+     *Entrada:* Mesa #2 con `maxCapacity = 10`; ocupada por 9 personas. Se intenta asignar a un invitado que confirmó 2 acompañantes (+2).  
      *Ejecución:* El sistema detecta que la demanda excede el aforo disponible ($9 + 1 + 2 = 12 > 10$).  
-     *Resultado Esperado:* Asignación rechazada (`false`), denegación de la operación en base de datos y emisión del error de validación `TableCapacityExceededError`.
+     *Resultado Esperado:* Asignación rechazada (`false`), sin cambios en base de datos y emisión del error `TableCapacityExceededError`.
+  3. **Escenario 2.3 — Llenado Exacto (Valor Límite):**  
+     *Entrada:* Mesa #7 con `maxCapacity = 10`; ocupada por 8 personas. Se asigna a un invitado con 1 acompañante (+1).  
+     *Ejecución:* Ocupación resultante $8 + 1 + 1 = 10$.  
+     *Resultado Esperado:* Asignación autorizada (`true`); la mesa queda llena y cualquier asignación posterior se rechaza.
 
 ---
 
 #### Caso de Prueba 3: Gestión de Menús, Alergias y Reporte de Catering (`CP-CAT-03`)
-- **Módulo / Componente:** `GuestService` / `CateringReportService` (Módulo de Invitados y Gastronomía).
-- **Propósito:** Validar la captura fidedigna de preferencias alimentarias y la consolidación de advertencias médicas críticas para prevenir intoxicaciones o emergencias en el banquete.
-- **Precondiciones:** Invitados registrados con confirmación de asistencia activa (RSVP = `confirmed`).
+- **Módulo / Componente:** `GuestComponent` — métodos `registerDietaryProfile()`, `hasCriticalAllergies()` y `generateCateringDietaryReport()`.
+- **Propósito:** Validar la captura fidedigna de preferencias alimentarias y la consolidación de advertencias médicas críticas para prevenir emergencias en el banquete.
+- **Precondiciones:** Invitados registrados con RSVP = `confirmed`.
 - **Escenarios de Prueba Evaluados:**
   1. **Escenario 3.1 — Registro y Sellado de Alergias Severas:**  
-     *Entrada:* Invitado confirma asistencia, selecciona menú "Vegetariano" y documenta alergia médica severa a "Cacahuates / Frutos Secos (Riesgo de Choque Anafiláctico)".  
-     *Ejecución:* La entidad de dominio valida y sella los datos, activando automáticamente el indicador de riesgo médico `hasCriticalAllergies = true`.  
-     *Resultado Esperado:* Registro exitoso con etiquetado de alta prioridad médica vinculado permanentemente al número de mesa asignada al comensal.
+     *Entrada:* Invitado confirma asistencia, selecciona menú "Vegetariano" y documenta alergia severa a "Cacahuates / Frutos Secos (Riesgo de Choque Anafiláctico)".  
+     *Ejecución:* La entidad de dominio valida y sella los datos; `hasCriticalAllergies()` retorna `true`.  
+     *Resultado Esperado:* Registro exitoso con etiquetado de alta prioridad médica vinculado al número de mesa del comensal.
   2. **Escenario 3.2 — Emisión del Reporte Oficial para Banquetero:**  
-     *Entrada:* Lista de 150 comensales confirmados con diversas opciones de platillo (regular, vegano, kosher, infantil) y 4 comensales con alergias médicas críticas.  
-     *Ejecución:* Se ejecuta el método agregador `generateCateringDietaryReport(eventId)`.  
-     *Resultado Esperado:* Generación de un reporte estructurado que detalla: (a) consolidado total de platillos por menú para compra de insumos, (b) conteo de charolas requeridas por mesa, y (c) sección de alertas rojas médicas destacando Comensal, Mesa y Alérgeno prohibido.
+     *Entrada:* 150 comensales confirmados con diversas opciones de platillo (regular, vegano, kosher, infantil) y 4 comensales con alergias críticas.  
+     *Ejecución:* Se ejecuta `generateCateringDietaryReport(eventId)`.  
+     *Resultado Esperado:* Reporte estructurado con: (a) total de platillos por menú (la suma debe ser exactamente 150), (b) conteo de platillos por mesa, y (c) sección de alertas médicas con Comensal, Mesa y Alérgeno (exactamente 4 registros).
+  3. **Escenario 3.3 — Exclusión de Invitados No Confirmados:**  
+     *Entrada:* Lista con invitados `pending` y `declined` que tienen alergias registradas.  
+     *Ejecución:* Se genera el reporte de catering.  
+     *Resultado Esperado:* Solo se contabilizan platillos y alertas de invitados `confirmed` y sus acompañantes.
 
 ---
 
 #### Caso de Prueba 4: Agenda Minuto a Minuto y Detección de Conflictos Horarios (`CP-AGE-04`)
-- **Módulo / Componente:** `AgendaService` (Módulo de Itinerario Operativo).
-- **Propósito:** Verificar que el algoritmo de cronograma detecte empalmes o solapamientos de horario entre proveedores o actividades que compiten por el mismo espacio físico o por el mismo responsable.
-- **Precondiciones:** Evento activo con actividades programadas con hora de inicio y hora de fin $[t_{inicio}, t_{fin}]$.
+- **Módulo / Componente:** `AgendaComponent` — métodos `detectTimeConflicts()` y `AgendaItem.hasTimeConflict()`.
+- **Propósito:** Verificar que el algoritmo detecte solapamientos de horario entre actividades que compiten por el mismo espacio físico o por el mismo responsable.
+- **Precondiciones:** Evento activo con actividades programadas con hora de inicio y fin $[t_{inicio}, t_{fin}]$.
 - **Escenarios de Prueba Evaluados:**
   1. **Escenario 4.1 — Itinerario Secuencial Válido:**  
      *Entrada:* Actividad A ("Vals de los Novios", 20:00 a 20:30, Pista Central) y Actividad B ("Apertura de Cena", 20:30 a 22:00, Salón Principal).  
-     *Ejecución:* El comparador de intervalos evalúa que los rangos de tiempo sean disjuntos.  
-     *Resultado Esperado:* Cero conflictos reportados (`conflicts.length = 0`), permitiendo guardar y publicar el itinerario oficial.
-  2. **Escenario 4.2 — Detección Automática de Choque de Horarios:**  
+     *Ejecución:* El comparador de intervalos evalúa que los rangos sean disjuntos (un fin igual al inicio de la siguiente no cuenta como choque).  
+     *Resultado Esperado:* `conflicts.length = 0`, permitiendo publicar el itinerario.
+  2. **Escenario 4.2 — Detección de Choque en la Misma Locación:**  
      *Entrada:* Actividad A ("Show de Mariachi", 21:00 a 22:00, Pista Central) y Actividad B ("Show de Baile Sorpresa", 21:30 a 22:30, Pista Central).  
-     *Ejecución:* El algoritmo detecta solapamiento en el mismo espacio físico ($\max(t_{inicio, A}, t_{inicio, B}) < \min(t_{fin, A}, t_{fin, B})$).  
-     *Resultado Esperado:* Identificación inmediata del conflicto (`conflicts.length = 1`), especificando los IDs de las actividades en colisión y la locación en disputa.
+     *Ejecución:* Se detecta solapamiento ($\max(t_{inicio, A}, t_{inicio, B}) < \min(t_{fin, A}, t_{fin, B})$).  
+     *Resultado Esperado:* `conflicts.length = 1`, especificando los IDs de las actividades y la locación en disputa.
+  3. **Escenario 4.3 — Choque por Mismo Responsable en Distinta Locación:**  
+     *Entrada:* Actividad A (19:00 a 20:00, Jardín) y Actividad B (19:30 a 20:30, Salón), ambas con el mismo `responsiblePerson`.  
+     *Ejecución:* Se evalúa el solapamiento por responsable.  
+     *Resultado Esperado:* `conflicts.length = 1` con motivo "mismo responsable".
 
 ---
 
 #### Caso de Prueba 5: Seguridad, Autenticación y Autorización RBAC (`CP-SEC-05`)
-- **Módulo / Componente:** `AuthService` / `RbacMiddleware` (Módulo de Usuarios y Seguridad).
-- **Propósito:** Garantizar el aislamiento estricto de información entre organizadores (*Multitenancy*) y el cumplimiento de restricciones operativas según el rol del usuario autenticado.
+- **Módulo / Componente:** `UserComponent` (`authenticate()`) y middleware RBAC de Hono.
+- **Propósito:** Garantizar el aislamiento de información entre organizadores (*Multitenancy*) y el cumplimiento de restricciones según el rol del usuario autenticado.
 - **Precondiciones:** Cuentas creadas para los tres roles del sistema (`admin`, `organizer`, `client`).
 - **Escenarios de Prueba Evaluados:**
   1. **Escenario 5.1 — Autenticación y Emisión de Token JWT:**  
-     *Entrada:* Credenciales legítimas de un organizador (correo y contraseña válida).  
-     *Ejecución:* Verificación de hash con Web Crypto API y firma criptográfica HMAC-SHA256 del token con expiración a 8 horas.  
-     *Resultado Esperado:* Token JWT generado correctamente, conteniendo el identificador de usuario y el rol `organizer`.
+     *Entrada:* Credenciales legítimas de un organizador.  
+     *Ejecución:* Verificación de hash con Web Crypto API y firma HMAC-SHA256 del token con expiración a 8 horas.  
+     *Resultado Esperado:* Token JWT válido que contiene el identificador de usuario, el rol `organizer` y un `jti` único.
   2. **Escenario 5.2 — Restricción de Privilegios para Rol Cliente:**  
-     *Entrada:* Petición HTTP POST hacia la ruta protegida de registro de gastos `/api/v1/events/{id}/expenses`, enviada con el token de un usuario con rol `client`.  
-     *Ejecución:* El middleware de autorización intercepta la petición y valida la matriz de permisos RBAC.  
-     *Resultado Esperado:* Acceso denegado con código HTTP `403 Forbidden`, impidiendo que el cliente modifique presupuestos o contratos que corresponden exclusivamente al organizador.
-  3. **Escenario 5.3 — Revocación de Sesión Inmediata (Logout via Cloudflare KV):**  
-     *Entrada:* Usuario cierra sesión y se envía su token JWT vigente al endpoint de invalidación.  
-     *Ejecución:* El identificador único del token (`jti`) se inserta en Cloudflare KV con clave `blacklist:<jti>` y un tiempo de vida (TTL) idéntico al remanente del token.  
-     *Resultado Esperado:* Cualquier petición posterior utilizando ese mismo token es rechazada automáticamente con código HTTP `401 Unauthorized`.
+     *Entrada:* `POST /api/v1/events/{id}/expenses` con el token de un usuario con rol `client`.  
+     *Ejecución:* El middleware de autorización valida la matriz de permisos RBAC.  
+     *Resultado Esperado:* `403 Forbidden`, impidiendo que el cliente modifique presupuestos o contratos.
+  3. **Escenario 5.3 — Aislamiento Multitenant:**  
+     *Entrada:* El organizador A solicita `GET /api/v1/events/{id}` de un evento que pertenece al organizador B.  
+     *Ejecución:* El servicio filtra por `organizer_id` del token.  
+     *Resultado Esperado:* `404 Not Found` (no se revela la existencia del recurso ajeno).
+  4. **Escenario 5.4 — Revocación de Sesión (Logout vía Cloudflare KV):**  
+     *Entrada:* Usuario cierra sesión y envía su token JWT vigente al endpoint de invalidación.  
+     *Ejecución:* El `jti` del token se inserta en KV con clave `blacklist:<jti>` y TTL igual al tiempo de vida restante del token. La prueba usa un KV simulado.  
+     *Resultado Esperado:* Peticiones posteriores con ese token son rechazadas con `401 Unauthorized`.  
+     *Nota de diseño:* KV es eventualmente consistente, por lo que en producción la revocación puede tardar hasta alrededor de un minuto en propagarse a otras regiones. Para el MVP se acepta este margen por la expiración corta del token. Si se requiriera revocación estrictamente inmediata, la lista negra se migraría a Durable Objects.
 
 ---
 
 ### 9.3 Matriz de Trazabilidad y Resumen de Pruebas
 
-| Identificador | Módulo del Sistema | Escenario Evaluado | Tipo de Prueba | Criterio de Aceptación |
-|:---:|:---|:---|:---:|:---|
-| **CP-FIN-01** | Presupuesto y Gastos | Balance seguro, preventivo y sobrecosto | Unitaria / Valores Límite | Transición exacta del semáforo (Verde, Amarillo, Rojo) y balance matemático exacto. |
-| **CP-MES-02** | Invitados y Salón | Aforo de mesas con comensal + acompañantes | Unitaria / Regla de Negocio | Bloqueo absoluto de asignaciones que sobrepasen la capacidad máxima de sillas. |
-| **CP-CAT-03** | Invitados y Catering | Registro de alergias y reporte de banquete | Unitaria / Integración | Desglose fiel de platillos y alertas médicas críticas visibles por número de mesa. |
-| **CP-AGE-04** | Agenda y Cronograma | Itinerario secuencial y detección de choques | Unitaria / Algorítmica | Identificación de empalmes temporales y espaciales en la misma locación. |
-| **CP-SEC-05** | Usuarios y Seguridad | Token JWT, matriz RBAC y revocación KV | Integración / Seguridad | Aislamiento de privilegios (403 a clientes) e invalidación efectiva de sesiones. |
+| Identificador | Componente | Escenarios | Tipo de Prueba | Issue | Criterio de Aceptación |
+|:---:|:---|:---|:---:|:---:|:---|
+| **CP-FIN-01** | Presupuesto y Gastos | 1.1 – 1.5 | Unitaria / Valores Límite | #10 | Transición exacta del semáforo en cada umbral y balance matemático exacto. |
+| **CP-MES-02** | Invitados (Mesas) | 2.1 – 2.3 | Unitaria / Regla de Negocio | #07 | Bloqueo de asignaciones que sobrepasen la capacidad; llenado exacto permitido. |
+| **CP-CAT-03** | Invitados (Catering) | 3.1 – 3.3 | Unitaria | #07 | Totales de platillos cuadran con confirmados; alertas médicas por mesa. |
+| **CP-AGE-04** | Agenda y Cronograma | 4.1 – 4.3 | Unitaria / Algorítmica | #12 | Detección de choques por locación y por responsable. |
+| **CP-SEC-05** | Usuarios y Seguridad | 5.1 – 5.4 | Integración / Seguridad | #03, #04, #05 | 403 a clientes, 404 entre tenants e invalidación de sesiones. |
 
 ---
 
 # 10. GitHub Project Board y Plan de Trabajo
 
+**Tablero en vivo:** [PLANORA - Project Board](https://github.com/users/Federico2003/projects/3/views/1) <!-- Agregar captura del tablero -->
+
 ### 10.1 Estructura del Tablero Kanban (6 Columnas)
-
-![Estructura del Tablero Kanban](./images/tablero-kanban.png)
-
-<details>
-<summary><b>Ver código fuente Mermaid del flujo Kanban</b></summary>
 
 ```mermaid
 %%{init: {
@@ -938,65 +948,66 @@ flowchart LR
     classDef whiteNode fill:#ffffff,stroke:#1e293b,stroke-width:1.5px,color:#0f172a;
     class C1,C2,C3,C4,C5,C6 whiteNode;
 ```
-</details>
 
-Flujo textual lineal:
-```text
-[ BACKLOG ] ──> [ TODO ] ──> [ IN PROGRESS ] ──> [ REVIEW (PR) ] ──> [ TESTING (CI) ] ──> [ DONE ]
-```
+**Convenciones del tablero:**
+- Cada Issue lleva un **Milestone** (M1–M10), una etiqueta de **prioridad** (`priority: critical/high/medium`) y una etiqueta de **área** (`backend`, `frontend`, `infra`, `testing`, `docs`).
+- Un Issue pasa a *In Progress* al crear su rama `feature/<id>-<slug>` y se cierra automáticamente con `Closes #NN` en el PR.
 
 ### 10.2 Relación de Milestones (10 Hitos del Proyecto)
-- **M1:** Setup del Monorepo y Herramientas Base.
-- **M2:** Base de Datos D1 y Esquemas Drizzle.
-- **M3:** Autenticación JWT y Roles RBAC.
-- **M4:** Módulo Core (Eventos, Clientes, Invitados y Mesas).
-- **M5:** Motor Financiero, Gastronómico y Operativo.
-- **M6:** Pruebas Unitarias Automatizadas en Vitest.
-- **M7:** Containerización con Docker Multi-stage.
-- **M8:** Pipeline CI/CD en GitHub Actions y Docker Hub.
-- **M9:** Despliegue en Producción a Cloudflare Workers y Pages.
-- **M10:** Documentación Final y Preparación de la Defensa.
 
-### 10.3 Backlog de 23 Issues Accionables
+| Milestone | Descripción | Fecha objetivo |
+|---|---|---|
+| **M1** | Setup del Monorepo y Herramientas Base | 13/10/2026 |
+| **M2** | Base de Datos D1 y Esquemas Drizzle | 16/10/2026 |
+| **M3** | Autenticación JWT y Roles RBAC | 19/10/2026 |
+| **M4** | Módulo Core (Eventos, Clientes, Invitados y Mesas) | 30/10/2026 |
+| **M5** | Motor Financiero, Gastronómico y Operativo | 12/11/2026 |
+| **M6** | Pruebas Unitarias Automatizadas en Vitest | 17/11/2026 |
+| **M7** | Containerización con Docker Multi-stage | 19/11/2026 |
+| **M8** | Pipeline CI/CD en GitHub Actions y Docker Hub | 20/11/2026 |
+| **M9** | Despliegue en Producción a Cloudflare Workers y Pages | 21/11/2026 |
+| **M10** | Documentación Final y Preparación de la Defensa | 24/11/2026 |
 
-| # Issue | Título del Issue | Milestone | Prioridad | Dependencias |
-|:-------:|------------------|:---------:|:---------:|:------------:|
-| **#01** | Setup del Monorepo, TypeScript, ESLint y Wrangler | M1 | Crítica | Ninguna |
-| **#02** | Esquema Relacional D1 y Migraciones con Drizzle ORM | M2 | Crítica | #01 |
-| **#03** | Módulo de Autenticación JWT y Roles RBAC (`admin`, `organizer`, `client`) | M3 | Alta | #02 |
-| **#04** | Revocación de Tokens (Logout) y Rate Limiting con Cloudflare KV | M3 | Media | #03 |
-| **#05** | CRUD de Clientes y Aislamiento Multitenant por Organizador | M4 | Alta | #03 |
-| **#06** | Módulo de Eventos y Máquina de Estados del Ciclo de Vida | M4 | Crítica | #05 |
-| **#07** | Módulo de Invitados, Confirmación RSVP y Aforo de Mesas | M4 | Alta | #06 |
-| **#08** | Directorio de Proveedores y Catálogo de Servicios Base | M5 | Media | #03 |
-| **#09** | Contratación de Servicios (`event_services`) y Almacenamiento en Cloudflare R2 | M5 | Alta | #06, #08 |
-| **#10** | Motor de Presupuesto, Gastos y Semáforo de Sobrecosto | M5 | Crítica | #06, #09 |
-| **#11** | Tablero de Tareas y Cálculo Dinámico de Progreso Porcentual | M5 | Alta | #06 |
-| **#12** | Cronograma Minuto a Minuto con Detección de Conflictos Horarios | M5 | Alta | #06 |
-| **#13** | Endpoints del Dashboard Ejecutivo de Métricas y KPIs | M5 | Media | #10, #11, #12 |
-| **#14** | Frontend: Setup de React 18, Vite, Tailwind CSS y Enrutamiento Protegido | M4 | Alta | #03 |
-| **#15** | Frontend: Vistas de Dashboard, Detalle de Evento y Presupuesto | M5 | Alta | #13, #14 |
-| **#16** | Suite Integral de Pruebas Unitarias con Vitest ($\ge 85\%$ Dominio) | M6 | Crítica | #10, #11, #12 |
-| **#17** | Dockerización del Backend con Dockerfile Multi-Stage y Healthcheck | M7 | Alta | #01, #16 |
-| **#18** | Dockerización del Frontend con Nginx Alpine y Docker Compose Local | M7 | Alta | #15, #17 |
-| **#19** | Configuración de Pipeline CI en GitHub Actions (Lint, Types, Tests) | M8 | Crítica | #16 |
-| **#20** | Automatización de Construcción y Push a Docker Hub | M8 | Crítica | #17, #18, #19 |
-| **#21** | Automatización de Despliegue a Cloudflare Workers y Pages con Wrangler | M9 | Crítica | #20 |
-| **#22** | Documentación Técnica de Arquitectura y Especificación en Wiki | M10 | Alta | Todas |
-| **#23** | Elaboración de Guion y Estructura de Diapositivas de Presentación | M10 | Alta | #22 |
+### 10.3 Backlog de 23 Issues
+
+| # Issue | Título del Issue | Milestone | Prioridad | Dependencias | Criterio de Aceptación |
+|:-------:|------------------|:---------:|:---------:|:------------:|------------------------|
+| **#01** | Setup del Monorepo, TypeScript, ESLint y Wrangler | M1 | Crítica | Ninguna | `npm run build` y `npm run lint` sin errores. |
+| **#02** | Esquema Relacional D1 y Migraciones con Drizzle ORM | M2 | Crítica | #01 | Migraciones aplicadas en D1 local con todas las tablas del modelo. |
+| **#03** | Módulo de Autenticación JWT y Roles RBAC (`admin`, `organizer`, `client`) | M3 | Alta | #02 | Login devuelve JWT; CP-SEC-05 (5.1, 5.2) en verde. |
+| **#04** | Revocación de Tokens (Logout) y Rate Limiting con Cloudflare KV | M3 | Media | #03 | CP-SEC-05 (5.4) en verde; exceso de peticiones devuelve 429. |
+| **#05** | CRUD de Clientes y Aislamiento Multitenant por Organizador | M4 | Alta | #03 | CP-SEC-05 (5.3) en verde. |
+| **#06** | Módulo de Eventos y Máquina de Estados del Ciclo de Vida | M4 | Crítica | #05 | Transiciones inválidas rechazadas; `confirmEvent()` valida fecha, cliente y presupuesto. |
+| **#07** | Módulo de Invitados, RSVP, Aforo de Mesas y Reporte de Catering | M4 | Alta | #06 | CP-MES-02 y CP-CAT-03 en verde. |
+| **#08** | Directorio de Proveedores y Catálogo de Servicios Base | M5 | Media | #03 | CRUD completo; rating acotado a 1.0–5.0. |
+| **#09** | Contratación de Servicios (`event_services`) y Almacenamiento en Cloudflare R2 | M5 | Alta | #06, #08 | Contrato PDF subido y recuperable desde R2; `generateExpense()` crea gasto `pending`. |
+| **#10** | Motor de Presupuesto, Gastos y Semáforo de Sobrecosto | M5 | Crítica | #06, #09 | CP-FIN-01 en verde. |
+| **#11** | Tablero de Tareas y Cálculo Dinámico de Progreso Porcentual | M5 | Alta | #06 | Progreso del evento se actualiza al completar tareas; vencidas detectadas. |
+| **#12** | Cronograma Minuto a Minuto con Detección de Conflictos Horarios | M5 | Alta | #06 | CP-AGE-04 en verde. |
+| **#13** | Endpoints del Dashboard Ejecutivo de Métricas y KPIs | M5 | Media | #10, #11, #12 | `GET /dashboard` devuelve eventos activos, monto total y tareas atrasadas. |
+| **#14** | Frontend: Setup de React 18, Vite, Tailwind CSS y Enrutamiento Protegido | M4 | Alta | #03 | Rutas privadas redirigen a login sin token válido. |
+| **#15** | Frontend: Vistas de Dashboard, Evento, Invitados y Presupuesto | M5 | Alta | #13, #14 | Flujo completo navegable consumiendo la API real. |
+| **#16** | Suite Integral de Pruebas Unitarias con Vitest ($\ge 85\%$ Dominio) | M6 | Crítica | #10, #11, #12 | Reporte de cobertura $\ge 85\%$ en dominio. |
+| **#17** | Dockerización del Backend con Dockerfile Multi-Stage y Healthcheck | M7 | Alta | #01, #16 | Contenedor responde `200` en `/api/v1/health`. |
+| **#18** | Dockerización del Frontend con Nginx Alpine y Docker Compose Local | M7 | Alta | #15, #17 | `docker compose up` levanta frontend y API funcionales. |
+| **#19** | Configuración de Pipeline CI en GitHub Actions (Lint, Types, Tests) | M8 | Crítica | #16 | Status checks obligatorios en PRs hacia `develop` y `main`. |
+| **#20** | Automatización de Construcción y Push a Docker Hub | M8 | Crítica | #17, #18, #19 | Imágenes con tags `latest` y `sha-<commit>` publicadas en Docker Hub. |
+| **#21** | Automatización de Despliegue a Cloudflare Workers y Pages con Wrangler | M9 | Crítica | #20 | Merge a `main` despliega API, frontend y migraciones D1. |
+| **#22** | Documentación Técnica de Arquitectura y Especificación en Wiki | M10 | Alta | Todas | Wiki completa y alineada con el código entregado. |
+| **#23** | Elaboración de Guion y Estructura de Diapositivas de Presentación | M10 | Alta | #22 | Presentación y guion listos para la defensa. |
 
 ---
 
 # 11. Conclusión
 
-El proyecto **PLANORA** representa una propuesta de ingeniería de software sólida, rigurosa y realizable individualmente por un estudiante de 9º semestre. 
+El proyecto **PLANORA** representa una propuesta de ingeniería de software sólida y realizable individualmente en el periodo del semestre.
 
-A diferencia de proyectos teóricos desconectados de la realidad, **PLANORA** se sustenta en una problemática empírica validada mediante exploración inicial con una persona dedicada a la organización de eventos, resolviendo con precisión matemática y operativa los mayores dolores de cabeza de la profesión: el conteo de invitados, la asignación de mesas, la prevención de riesgos por alergias alimentarias y el control contra sobrecostos financieros.
+**PLANORA** se sustenta en una problemática identificada mediante una exploración inicial con una persona dedicada a la organización de eventos, y ataca los mayores dolores de cabeza de la profesión: el conteo de invitados, la asignación de mesas, la prevención de riesgos por alergias alimentarias y el control contra sobrecostos financieros.
 
-La adopción de una arquitectura **Serverless Edge nativa en Cloudflare** combinada con **Clean Architecture** garantiza que el sistema sea extremadamente rápido (<50 ms de latencia), altamente seguro, económico de operar y completamente testeable de forma automatizada mediante Vitest, GitHub Actions y Docker Hub.
+La adopción de una arquitectura **Serverless Edge en Cloudflare** combinada con **Clean Architecture** permite que el sistema sea rápido, económico de operar y completamente testeable de forma automatizada mediante Vitest, GitHub Actions y Docker Hub.
 
 ### Criterios de Éxito del Proyecto:
 1. Emisión exitosa del **Reporte Oficial para Catering** con segregación de menús y alertas médicas de alergias por mesa.
 2. Conciliación presupuestaria exacta con activación del semáforo financiero en tiempo real.
 3. Cobertura de pruebas unitarias superior al 85% en la capa de servicios de dominio.
-4. Pipeline de CI/CD automatizado que compila imágenes multi-stage para Docker Hub y despliega continuamente en Cloudflare Pages y Workers sin fallas.
+4. Pipeline de CI/CD automatizado que publica imágenes multi-stage en Docker Hub y despliega continuamente en Cloudflare Pages y Workers.
