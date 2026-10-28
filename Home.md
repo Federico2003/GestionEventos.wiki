@@ -90,7 +90,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 
 ### 1. Componente de Usuarios (`UserComponent`)
 - **Propósito:** Autenticación de identidad, seguridad y autorización basada en roles (RBAC).
-- **Datos Principales:** `id`, `name`, `email`, `password_hash`, `role` (`admin`, `organizer`, `client`), `phone`, `timestamps`.
+- **Datos Principales:** `id`, `name`, `email`, `password_hash`, `role` (`admin`, `organizer`, `client`), `phone`, `is_active`, `timestamps`.
 - **Operaciones CRUD:** `createUser()`, `getUserById()`, `updateUser()`, `deleteUser()`.
 - **Métodos de Negocio:**
   - `authenticate(email, password)`: Valida credenciales, comprueba estado activo y genera token JWT firmado mediante Web Crypto API.
@@ -111,7 +111,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 - **Operaciones CRUD:** `createEvent()`, `getEventById()`, `listEvents()`, `updateEvent()`, `deleteEvent()`.
 - **Métodos de Negocio:**
   - `confirmEvent(eventId)`: Valida que la fecha sea futura, el presupuesto sea $\ge 0$ y exista un cliente titular antes de transicionar a `confirmed`.
-  - `cancelEvent(eventId, reason)`: Desactiva en cascada tareas pendientes y congela la agenda.
+  - `cancelEvent(eventId, reason)`: Pasa a `cancelled` las tareas no completadas y las contrataciones pendientes, y congela la agenda.
   - `calculateEventProgress(eventId)`: Computa el porcentaje ponderado de avance ($0\% - 100\%$) basado en tareas completadas.
   - `cloneEventStructure(sourceEventId, newTitle, newDate)`: Clona tareas base y cronograma para reutilizarlos como plantilla.
 
@@ -128,7 +128,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 
 ### 5. Componente de Proveedores (`VendorComponent`)
 - **Propósito:** Directorio y evaluación de empresas externas prestadoras de servicios.
-- **Datos Principales:** `id`, `organizer_id`, `business_name`, `category` (`catering`, `photography`, `music_dj`, `venue`, `decoration`, `transport`, `other`), `contact_name`, `email`, `phone`, `rating`.
+- **Datos Principales:** `id`, `organizer_id`, `business_name`, `category` (`catering`, `photography`, `music_dj`, `venue`, `decoration`, `flowers`, `security`, `transport`, `other`), `contact_name`, `email`, `phone`, `rating`.
 - **Operaciones CRUD:** `createVendor()`, `getVendorById()`, `listVendors()`, `updateVendor()`, `deleteVendor()`.
 - **Métodos de Negocio:**
   - `updateRating(vendorId, newRating)`: Calcula la calificación promedio histórica (escala 1.0 a 5.0).
@@ -143,7 +143,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 
 ### 7. Componente de Presupuesto y Gastos (`BudgetComponent` / `ExpenseComponent`)
 - **Propósito:** Control financiero exhaustivo, pagos y conciliación presupuestaria.
-- **Datos Principales:** `id`, `event_id`, `event_service_id` (opcional), `concept`, `category`, `amount`, `due_date`, `payment_status` (`pending`, `partial`, `paid`), `receipt_url`, `paid_at`.
+- **Datos Principales:** `id`, `event_id`, `event_service_id` (opcional), `concept`, `category` (mismas categorías de proveedor más `contingency`), `amount`, `due_date`, `payment_status` (`pending`, `partial`, `paid`), `receipt_url`, `paid_at`.
 - **Operaciones CRUD:** `recordExpense()`, `getExpenseById()`, `listExpensesByEvent()`, `updateExpense()`, `deleteExpense()`.
 - **Métodos de Negocio:**
   - `calculateBudgetStatus(eventId)`: Computa:
@@ -153,7 +153,7 @@ El sistema está compuesto por 10 módulos altamente cohesivos y desacoplados:
 
 ### 8. Componente de Tareas Operativas (`TaskComponent`)
 - **Propósito:** Checklist y seguimiento de actividades logísticas con plazos de vencimiento.
-- **Datos Principales:** `id`, `event_id`, `assigned_to`, `title`, `description`, `priority` (`low`, `medium`, `high`, `urgent`), `status` (`todo`, `in_progress`, `completed`), `due_date`, `completed_at`.
+- **Datos Principales:** `id`, `event_id`, `assigned_to`, `title`, `description`, `priority` (`low`, `medium`, `high`, `urgent`), `status` (`todo`, `in_progress`, `completed`, `cancelled`), `due_date`, `completed_at`.
 - **Operaciones CRUD:** `createTask()`, `getTaskById()`, `listTasksByEvent()`, `updateTask()`, `deleteTask()`.
 - **Métodos de Negocio:**
   - `completeTask(taskId)`: Cambia el estado a `completed`, registra `completed_at` y actualiza el avance general del evento.
@@ -204,6 +204,7 @@ classDiagram
         +string passwordHash
         +UserRole role
         +string phone
+        +boolean isActive
         +DateTime createdAt
         +create(data: CreateUserDTO) User
         +getById(userId: string) User
@@ -411,7 +412,8 @@ El stack tecnológico ha sido seleccionado bajo la premisa de **eficiencia en el
 | **Cloudflare D1** | Base de Datos Relacional | Motor SQLite transaccional serverless integrado en la red de Cloudflare. | Almacenamiento ACID de usuarios, eventos, comensales, tareas y finanzas. |
 | **Drizzle ORM** | Capa de Mapeo Relacional | ORM tipado con TypeScript con mínima sobrecarga en tiempo de ejecución. | Consultas seguras y generación automática de migraciones SQL para D1. |
 | **Cloudflare R2** | Almacenamiento de Objetos | Compatible con la API de Amazon S3 sin costos de transferencia saliente (*zero egress*). | Custodia de contratos de proveedores en PDF y fotografías de comprobantes de pago. |
-| **Cloudflare KV** | Almacén Clave-Valor | Lecturas de baja latencia distribuidas globalmente (consistencia eventual). | Lista negra de tokens JWT revocados (*logout*) y contadores básicos de peticiones. |
+| **Cloudflare KV** | Almacén Clave-Valor | Lecturas de baja latencia distribuidas globalmente (consistencia eventual). | Lista negra de tokens JWT revocados (*logout*). |
+| **Cloudflare WAF (Rate Limiting)** | Seguridad Perimetral | Regla nativa incluida en el plan Free; cuenta peticiones de forma confiable en la red de Cloudflare (KV no es apto para contadores por su consistencia eventual). | Bloquea fuerza bruta contra `/api/v1/auth/*`: 10 peticiones / 10 s por IP, bloqueo de 10 s. |
 | **Vitest** | Framework de Testing | Compatible de forma nativa con ESM y TypeScript; rápida ejecución paralela. | Pruebas unitarias de la lógica matemática de presupuestos y aforo de mesas. |
 | **Git & GitHub** | Control de Versiones | Estándar global de gestión de código fuente colaborativo. | Trazabilidad del desarrollo, revisión de Pull Requests y ramas de trabajo. |
 | **GitHub Actions** | Automatización CI/CD | Orquestador de integración continua integrado nativamente en GitHub. | Ejecución automatizada de pruebas, linter, builds y despliegues sin intervención manual. |
@@ -455,7 +457,7 @@ flowchart TD
     end
 
     subgraph Tier2["2. Perímetro de Red Global Cloudflare (Anycast Edge)"]
-        WAF["🛡️ Cloudflare Anycast DNS & WAF\nTerminación TLS 1.3 / Mitigación DDoS / Enrutamiento Global"]
+        WAF["🛡️ Cloudflare Anycast DNS & WAF\nTLS 1.3 / Mitigación DDoS / Rate Limiting\nEnrutamiento Global"]
     end
 
     subgraph Tier3["3. Capa de Cómputo y Aplicación (Serverless Edge)"]
@@ -466,7 +468,7 @@ flowchart TD
     subgraph Tier4["4. Capa de Persistencia y Almacenamiento (Edge Storage)"]
         D1[("🗄️ Cloudflare D1\nBase de Datos SQLite ACID\nTablas: Events, Guests, Expenses")]
         R2[("🪣 Cloudflare R2\nObject Storage (Compatible S3)\nPDFs Contratos y Comprobantes")]
-        KV[("⚡ Cloudflare KV\nAlmacén Clave-Valor\nBlacklist JWT y Rate Limiting")]
+        KV[("⚡ Cloudflare KV\nAlmacén Clave-Valor\nBlacklist de JWT Revocados")]
     end
 
     Users -->|"1. Petición HTTPS"| WAF
@@ -576,7 +578,7 @@ flowchart TD
 
     subgraph AzureTier2 ["2. Perímetro de Red Global y Seguridad"]
         AzureDNS["🌐 Azure DNS\n(Resolución de Nombres)"]
-        AzureWAF["🛡️ Azure Front Door + Azure WAF\n(Terminación TLS / Mitigación DDoS / Enrutamiento)"]
+        AzureWAF["🛡️ Azure Front Door + Azure WAF\n(Terminación TLS / Mitigación DDoS / Rate Limiting / Enrutamiento)"]
         AzureDNS --> AzureWAF
     end
 
@@ -588,7 +590,7 @@ flowchart TD
     subgraph AzureTier4 ["4. Capa de Persistencia y Almacenamiento"]
         AzureSQL[("🗄️ Azure SQL Database Serverless (≈ D1)\nBase de Datos Relacional ACID")]
         AzureBlob[("🪣 Azure Blob Storage (≈ R2)\nPDFs Contratos y Comprobantes")]
-        AzureRedis[("⚡ Azure Cache for Redis (≈ KV)\nBlacklist JWT y Rate Limiting")]
+        AzureRedis[("⚡ Azure Cache for Redis (≈ KV)\nBlacklist de JWT Revocados")]
     end
 
     AzureUsers -->|"Peticiones HTTPS"| AzureDNS
@@ -597,7 +599,7 @@ flowchart TD
 
     AzureFunctions -->|"Transacciones SQL"| AzureSQL
     AzureFunctions -->|"Put / Get Binarios"| AzureBlob
-    AzureFunctions -->|"Cache TTL / Rate Limit"| AzureRedis
+    AzureFunctions -->|"Tokens revocados (TTL)"| AzureRedis
 
     classDef whiteNode fill:#ffffff,stroke:#1e293b,stroke-width:1.5px,color:#0f172a;
     class AzureUsers,AzureDNS,AzureWAF,AzureStaticWeb,AzureFunctions,AzureSQL,AzureBlob,AzureRedis whiteNode;
@@ -614,11 +616,11 @@ flowchart TD
 | **Usuarios / Acceso** | Navegadores Web/Móvil | `General / Users` | Wedding Planners y anfitriones interactuando con la plataforma. |
 | **Frontend Web** | Cloudflare Pages | `Azure Static Web Apps` | Hospedaje y distribución global de la SPA React 18 + Vite. |
 | **DNS y Enrutamiento** | Cloudflare Anycast DNS | `Azure DNS` | Resolución de nombres con latencia mínima. |
-| **Seguridad Perimetral** | Cloudflare WAF & DDoS | `Azure Front Door + WAF` | Inspección de tráfico, mitigación de ataques y terminación TLS. |
+| **Seguridad Perimetral** | Cloudflare WAF, DDoS y Rate Limiting | `Azure Front Door + WAF` | Inspección de tráfico, mitigación de ataques, terminación TLS y límite de peticiones en `/api/v1/auth/*`. |
 | **Cómputo Serverless** | Cloudflare Workers | `Azure Functions` | Ejecución de la API REST de Hono. |
 | **Base de Datos** | Cloudflare D1 (SQLite) | `Azure SQL Database Serverless` | Persistencia relacional ACID para usuarios, eventos, comensales y gastos. |
 | **Almacenamiento Objetos** | Cloudflare R2 | `Azure Blob Storage` | Custodia de contratos PDF de proveedores y comprobantes fotográficos. |
-| **Caché y Sesiones** | Cloudflare KV | `Azure Cache for Redis` | Lista negra de JWT revocados y control de peticiones. |
+| **Caché y Sesiones** | Cloudflare KV | `Azure Cache for Redis` | Lista negra de JWT revocados. |
 
 ---
 
@@ -975,7 +977,7 @@ flowchart LR
 | **#01** | Setup del Monorepo, TypeScript, ESLint y Wrangler | M1 | Crítica | Ninguna | `npm run build` y `npm run lint` sin errores. |
 | **#02** | Esquema Relacional D1 y Migraciones con Drizzle ORM | M2 | Crítica | #01 | Migraciones aplicadas en D1 local con todas las tablas del modelo. |
 | **#03** | Módulo de Autenticación JWT y Roles RBAC (`admin`, `organizer`, `client`) | M3 | Alta | #02 | Login devuelve JWT; CP-SEC-05 (5.1, 5.2) en verde. |
-| **#04** | Revocación de Tokens (Logout) y Rate Limiting con Cloudflare KV | M3 | Media | #03 | CP-SEC-05 (5.4) en verde; exceso de peticiones devuelve 429. |
+| **#04** | Revocación de Tokens (Logout) con Cloudflare KV y Rate Limiting en WAF | M3 | Media | #03 | CP-SEC-05 (5.4) en verde; exceso de peticiones devuelve 429. |
 | **#05** | CRUD de Clientes y Aislamiento Multitenant por Organizador | M4 | Alta | #03 | CP-SEC-05 (5.3) en verde. |
 | **#06** | Módulo de Eventos y Máquina de Estados del Ciclo de Vida | M4 | Crítica | #05 | Transiciones inválidas rechazadas; `confirmEvent()` valida fecha, cliente y presupuesto. |
 | **#07** | Módulo de Invitados, RSVP, Aforo de Mesas y Reporte de Catering | M4 | Alta | #06 | CP-MES-02 y CP-CAT-03 en verde. |
