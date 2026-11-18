@@ -413,7 +413,7 @@ El stack tecnológico ha sido seleccionado bajo la premisa de **eficiencia en el
 | **Drizzle ORM** | Capa de Mapeo Relacional | ORM tipado con TypeScript con mínima sobrecarga en tiempo de ejecución. | Consultas seguras y generación automática de migraciones SQL para D1. |
 | **Cloudflare R2** | Almacenamiento de Objetos | Compatible con la API de Amazon S3 sin costos de transferencia saliente (*zero egress*). | Custodia de contratos de proveedores en PDF y fotografías de comprobantes de pago. |
 | **Cloudflare KV** | Almacén Clave-Valor | Lecturas de baja latencia distribuidas globalmente (consistencia eventual). | Lista negra de tokens JWT revocados (*logout*). |
-| **Cloudflare WAF (Rate Limiting)** | Seguridad Perimetral | Regla nativa incluida en el plan Free; cuenta peticiones de forma confiable en la red de Cloudflare (KV no es apto para contadores por su consistencia eventual). | Bloquea fuerza bruta contra `/api/v1/auth/*`: 10 peticiones / 10 s por IP, bloqueo de 10 s. |
+| **Rate Limiting de Workers** | Seguridad Anti-abuso | Binding nativo `ratelimits` de Cloudflare Workers (gratuito); las reglas del WAF solo aplican a zonas con dominio propio, no a `*.workers.dev`, y KV no sirve para contadores por su consistencia eventual. | Bloquea fuerza bruta contra `/api/v1/auth/*`: 10 peticiones / 10 s por IP, responde 429 con `Retry-After: 10`. |
 | **Vitest** | Framework de Testing | Compatible de forma nativa con ESM y TypeScript; rápida ejecución paralela. | Pruebas unitarias de la lógica matemática de presupuestos y aforo de mesas. |
 | **Git & GitHub** | Control de Versiones | Estándar global de gestión de código fuente colaborativo. | Trazabilidad del desarrollo, revisión de Pull Requests y ramas de trabajo. |
 | **GitHub Actions** | Automatización CI/CD | Orquestador de integración continua integrado nativamente en GitHub. | Ejecución automatizada de pruebas, linter, builds y despliegues sin intervención manual. |
@@ -460,7 +460,7 @@ flowchart TD
     end
 
     subgraph Tier2["2. Perímetro de Red Global Cloudflare (Anycast Edge)"]
-        WAF["🛡️ Cloudflare Anycast DNS & WAF\nTLS 1.3 / Mitigación DDoS / Rate Limiting\nEnrutamiento Global"]
+        WAF["🛡️ Cloudflare Anycast DNS & WAF\nTLS 1.3 / Mitigación DDoS\nEnrutamiento Global"]
     end
 
     subgraph Tier3["3. Capa de Cómputo y Aplicación (Serverless Edge)"]
@@ -631,7 +631,7 @@ flowchart TD
 | **Usuarios / Acceso** | Navegadores Web/Móvil | `General / Users` | Wedding Planners y anfitriones interactuando con la plataforma. |
 | **Frontend Web** | Cloudflare Pages | `Azure Static Web Apps` | Hospedaje y distribución global de la SPA React 18 + Vite. |
 | **DNS y Enrutamiento** | Cloudflare Anycast DNS | `Azure DNS` | Resolución de nombres con latencia mínima. |
-| **Seguridad Perimetral** | Cloudflare WAF, DDoS y Rate Limiting | `Azure Front Door + WAF` | Inspección de tráfico, mitigación de ataques, terminación TLS y límite de peticiones en `/api/v1/auth/*`. |
+| **Seguridad Perimetral** | Cloudflare DDoS y Rate Limiting de Workers | `Azure Front Door + WAF` | Inspección de tráfico, mitigación de ataques, terminación TLS y límite de peticiones en `/api/v1/auth/*`. |
 | **Cómputo Serverless** | Cloudflare Workers | `Azure Functions` | Ejecución de la API REST de Hono. |
 | **Base de Datos** | Cloudflare D1 (SQLite) | `Azure SQL Database Serverless` | Persistencia relacional ACID para usuarios, eventos, comensales y gastos. |
 | **Almacenamiento Objetos** | Cloudflare R2 | `Azure Blob Storage` | Custodia de contratos PDF de proveedores y comprobantes fotográficos. |
