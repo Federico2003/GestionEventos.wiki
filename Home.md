@@ -418,6 +418,9 @@ El stack tecnológico ha sido seleccionado bajo la premisa de **eficiencia en el
 | **Git & GitHub** | Control de Versiones | Estándar global de gestión de código fuente colaborativo. | Trazabilidad del desarrollo, revisión de Pull Requests y ramas de trabajo. |
 | **GitHub Actions** | Automatización CI/CD | Orquestador de integración continua integrado nativamente en GitHub. | Ejecución automatizada de pruebas, linter, builds y despliegues sin intervención manual. |
 | **Docker & Docker Hub** | Contenedores y Registro OCI | Construcción multi-stage de imágenes y registro público de artefactos. | Entorno de desarrollo local y de pruebas 100% reproducible; distribución de imágenes versionadas. |
+| **Terraform (HCP Terraform)** | Infraestructura como Código | Declara los recursos de Cloudflare en código versionado, con plan y apply auditables desde HCP (flujo VCS). | Crea las bases D1, los Workers y los proyectos de Pages de los ambientes Dev y Prod. |
+| **Sentry** | APM y Monitoreo | SDK oficial para Cloudflare Workers y React con errores, trazas y logs estructurados. | Visibilidad de errores y rendimiento en Dev y Prod; panel de prueba APM en el portal de administrador. |
+| **Cloudflare Workers Metrics** | Métricas de Infraestructura | Métricas nativas sin configuración adicional. | Requests, errores, tiempo de CPU y memoria de `planora-api-dev` y `planora-api-prod`. |
 
 ---
 
@@ -492,7 +495,7 @@ flowchart TD
 
 ### 7.2 Diagrama de Deployment y Pipeline CI/CD
 
-El flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a **Cloudflare** se estructura en un pipeline continuo:
+El flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a **Cloudflare** se estructura en dos pipelines continuos (`backend.yml` y `frontend.yml`). Un push a `develop` despliega solo a **Dev**; un merge a `main` despliega a **Dev** y, tras la aprobación manual del Environment `production` (Required reviewers), promueve a **Prod**:
 
 ```mermaid
 %%{init: {
@@ -515,42 +518,54 @@ El flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a *
   }
 }}%%
 flowchart LR
+    subgraph IAC["0. Infraestructura como Código"]
+        TF["🏗️ Terraform (HCP)\nmódulos d1 / worker / pages"]
+    end
+
     subgraph DEV["1. Desarrollo Local"]
-        DevStation["💻 Estación de Trabajo\n(VS Code / TypeScript)"]
-        GitRepo["📦 Git Local\n(Conventional Commits)"]
-        DockerEnv["🐳 Docker Compose\n(Entorno Hermético)"]
-        DevStation --> GitRepo
+        DevStation["💻 Estación de Trabajo\n(TypeScript)"]
+        DockerEnv["🐳 Docker Compose\n(API + Frontend)"]
         DevStation --> DockerEnv
     end
 
-    subgraph CICD["2. CI/CD (GitHub Actions)"]
-        GitHub["🐙 GitHub Repo\n(Ramas: main / develop)"]
-        TestStage["🧪 Lint + Typecheck + Vitest\n(Cobertura >= 85%)"]
-        DockerStage["🐳 Docker Build\n(Multi-Stage Alpine)"]
+    subgraph CICD["2. CI/CD (GitHub Actions: backend.yml / frontend.yml)"]
+        GitHub["🐙 GitHub\nPR → develop → main"]
+        TestStage["🧪 Build + Lint + Vitest\nUAT Report (JUnit) + Cobertura"]
+        DockerStage["🐳 Docker Build & Push\n(multi-stage)"]
+        DeployDev["🚀 Ambiente Dev\nMigraciones D1 + Worker + Pages"]
+        Approval{"⏸ Aprobación manual\nEnvironment production"}
+        DeployProd["🚀 Ambiente Prod\nMigraciones D1 + Worker + Pages"]
         GitHub --> TestStage --> DockerStage
+        TestStage --> DeployDev --> Approval --> DeployProd
     end
 
     subgraph REGISTRY["3. Registro OCI"]
-        DockerHub[("📦 Docker Hub\nuser/planora-api\nuser/planora-frontend")]
+        DockerHub[("📦 Docker Hub\nplanora-api\nplanora-web")]
     end
 
-    subgraph DEPLOY["4. Despliegue Producción (solo main)"]
-        WranglerCLI["🚀 Wrangler CLI\n(d1 migrations + deploy)"]
-        CloudflareEdge["🌐 Cloudflare Live\n(Workers API + Pages UI + D1)"]
-        WranglerCLI --> CloudflareEdge
+    subgraph CLOUD["4. Cloudflare + Monitoreo"]
+        CloudflareDev["🌐 Dev\nplanora-api-dev · planora-web-dev · planora-d1-dev"]
+        CloudflareProd["🌐 Prod\nplanora-api-prod · planora-web · planora-d1-prod"]
+        Sentry["📈 Sentry (APM)\n+ Workers Metrics"]
     end
 
-    GitRepo -->|"git push"| GitHub
+    TF -->|"crea recursos"| CloudflareDev
+    TF -->|"crea recursos"| CloudflareProd
+    DevStation -->|"git push"| GitHub
     DockerStage -->|"docker push"| DockerHub
-    DockerStage -->|"Dispara Despliegue"| WranglerCLI
+    DeployDev --> CloudflareDev
+    DeployProd --> CloudflareProd
+    CloudflareDev -.-> Sentry
+    CloudflareProd -.-> Sentry
 
     classDef whiteNode fill:#ffffff,stroke:#1e293b,stroke-width:1.5px,color:#0f172a;
-    class DevStation,GitRepo,DockerEnv,GitHub,TestStage,DockerStage,DockerHub,WranglerCLI,CloudflareEdge whiteNode;
+    class TF,DevStation,DockerEnv,GitHub,TestStage,DockerStage,DeployDev,Approval,DeployProd,DockerHub,CloudflareDev,CloudflareProd,Sentry whiteNode;
 
+    style IAC fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
     style DEV fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
     style CICD fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
     style REGISTRY fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
-    style DEPLOY fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
+    style CLOUD fill:#ffffff,stroke:#64748b,stroke-width:1.5px,color:#0f172a
 ```
 
 ---
@@ -629,14 +644,16 @@ flowchart TD
 El proyecto empaqueta sus componentes como imágenes OCI estandarizadas y las publica de forma automatizada en **Docker Hub**:
 
 - **Organización y Nombres de Repositorio:**
-  - `docker.io/<usuario>/planora-api`: Imagen multi-stage basada en `node:20-alpine`. La API de Hono se ejecuta dentro del contenedor con el adaptador `@hono/node-server`, usando la misma lógica de dominio que corre en Workers. Incluye `HEALTHCHECK` contra `/api/v1/health`.
-  - `docker.io/<usuario>/planora-frontend`: Imagen basada en `nginx:alpine` conteniendo únicamente los assets estáticos de React 18 precompilados por Vite (carpeta `dist`).
+  - `docker.io/frederickz/planora-api` ([`docker/Dockerfile.api`](https://github.com/Federico2003/GestionEventos/blob/main/docker/Dockerfile.api)): Imagen multi-stage basada en `node:20-alpine`, ejecutada con el usuario sin privilegios `planora`. La API de Hono corre con el adaptador `@hono/node-server`, usando la misma lógica de dominio que en Workers con adaptadores en memoria. Incluye `HEALTHCHECK` contra `/api/v1/health`.
+  - `docker.io/frederickz/planora-web` ([`docker/Dockerfile.frontend`](https://github.com/Federico2003/GestionEventos/blob/main/docker/Dockerfile.frontend)): Compilación con Vite y servidor `nginx:1.27-alpine` configurado para SPA.
+  - [`docker-compose.yml`](https://github.com/Federico2003/GestionEventos/blob/main/docker-compose.yml): levanta API (puerto 8787) y frontend (puerto 3000) en la red bridge `planora-net` con `docker compose up -d --build`.
 - **Estrategia de Etiquetado (*Tagging*):**
-  - `latest`: Versión estable más reciente integrada en la rama `main`.
-  - `sha-<commit>` (ej. `sha-7a8b9c0`): Etiqueta inmutable que permite auditar qué commit originó cada imagen.
-  - `v1.0.0`: Versiones semánticas (*Semantic Versioning*) asociadas a cada Release oficial.
+  - `latest`: Versión estable integrada en la rama `main`.
+  - `dev`: Versión de integración de la rama `develop`.
+  - `sha-<commit>`: Etiqueta inmutable que permite auditar qué commit originó cada imagen.
+  - La versión semántica de la entrega se marca con el tag de Git `v1.0.0`.
 - **Automatización CI/CD:**  
-  El workflow de GitHub Actions se autentica contra Docker Hub mediante secretos cifrados (`DOCKER_USERNAME` y `DOCKER_TOKEN`), compila las imágenes en paralelo con Docker Buildx y ejecuta el push únicamente tras la aprobación de lint, typecheck y pruebas unitarias.
+  Los jobs `BackEnd - Docker Hub` y `Frontend - Docker Hub` se autentican con los secretos `DOCKER_USERNAME` y `DOCKER_TOKEN` y publican las imágenes en cada push a `develop` o `main`, solo después de que el job de Build y Pruebas termina en verde.
 
 ---
 
@@ -648,8 +665,8 @@ Se implementa un modelo de **Git Flow Adaptado**, balanceando el rigor de contro
   - `main`: Código productivo 100% probado. Protegida contra *direct pushes*; únicamente recibe cambios mediante *Pull Requests* desde `develop` o ramas `hotfix/*`. Cada merge a `main` dispara el despliegue a Cloudflare.
   - `develop`: Rama de integración activa donde convergen las nuevas funcionalidades terminadas.
 - **Ramas Efímeras de Trabajo:**
-  - `feature/<issue-id>-<slug>` (ej. `feature/06-event-lifecycle`): Creadas desde `develop` para desarrollar un Issue específico.
-  - `fix/<issue-id>-<slug>`: Corrección de defectos detectados durante las pruebas en CI.
+  - `feature/<issue-id>-<slug>` (ej. `feature/02-esquema-d1-drizzle`, `feature/21-deploy-cloudflare`): una rama por Issue, creada desde `develop`.
+  - `fix/<issue-id>-<slug>` (ej. `fix/21-node22-wrangler`): Corrección de defectos detectados en CI/CD.
   - `hotfix/<slug>`: Correcciones urgentes de producción originadas desde `main`.
 - **Convención de Mensajes (Conventional Commits v1.0.0):**
   - Formato: `<tipo>(<alcance>): <descripción>` (ej. `feat(budget): add overage warning calculation`).
@@ -657,27 +674,61 @@ Se implementa un modelo de **Git Flow Adaptado**, balanceando el rigor de contro
 - **Integración Obligatoria por Pull Request:**
   - Ningún código se fusiona sin pasar los *Status Checks* de GitHub Actions (ESLint, verificación de tipos TypeScript y $\ge 85\%$ de cobertura en pruebas Vitest).
   - Cada PR referencia su Issue (`Closes #NN`) para que el Board avance automáticamente.
+- **Estrategia de Merge:** `feature/*` y `fix/*` → `develop` con **Create a merge commit** (cada rama contiene un commit atómico ligado a su issue); `develop` → `main` con **merge commit** y tag de versión `v1.0.0`.
 
 ```mermaid
 gitGraph
-    commit id: "init"
+    commit id: "propuesta"
     branch develop
     checkout develop
-    commit id: "setup monorepo"
-    branch feature/06-event-lifecycle
-    checkout feature/06-event-lifecycle
-    commit id: "feat(event): state machine"
-    commit id: "test(event): transitions"
+    branch feature/02-esquema-d1-drizzle
+    checkout feature/02-esquema-d1-drizzle
+    commit id: "feat(db): esquema D1 #2"
     checkout develop
-    merge feature/06-event-lifecycle
-    branch feature/10-budget-engine
-    checkout feature/10-budget-engine
-    commit id: "feat(budget): traffic light"
+    merge feature/02-esquema-d1-drizzle
+    branch feature/21-deploy-cloudflare
+    checkout feature/21-deploy-cloudflare
+    commit id: "ci(deploy): Dev y Prod #21"
     checkout develop
-    merge feature/10-budget-engine
+    merge feature/21-deploy-cloudflare
+    branch fix/21-node22-wrangler
+    checkout fix/21-node22-wrangler
+    commit id: "fix(ci): Node 22 #21"
+    checkout develop
+    merge fix/21-node22-wrangler
     checkout main
     merge develop tag: "v1.0.0"
 ```
+
+---
+
+### 7.6 Infraestructura como Código con Terraform
+
+La infraestructura de Cloudflare se declara en el repositorio [GestionEventos-infra](https://github.com/Federico2003/GestionEventos-infra) y se aplica desde **HCP Terraform** con flujo VCS (cada push genera un plan; el apply se confirma manualmente).
+
+| Módulo | Recurso de Cloudflare | Dev | Prod |
+|---|---|---|---|
+| `modules/d1` | `cloudflare_d1_database` | `planora-d1-dev` | `planora-d1-prod` |
+| `modules/worker` | `cloudflare_workers_script` + subdominio workers.dev | `planora-api-dev` | `planora-api-prod` |
+| `modules/pages` | `cloudflare_pages_project` | `planora-web-dev` | `planora-web` |
+
+- Terraform crea los recursos (8 en total) con un Worker provisional; los pipelines despliegan después el código real con Wrangler.
+- El output `d1_databases` entrega los IDs que se registran en la variable `D1_DATABASE_ID` de cada Environment de GitHub.
+- `terraform.tfvars` y el estado nunca se suben al repositorio; el token y el Account ID viven como variables sensibles en HCP.
+
+### 7.7 Ambientes, Configuración y Monitoreo
+
+| | Dev | Prod |
+|---|---|---|
+| **API (Worker)** | `planora-api-dev.federico-zaragoza.workers.dev` | `planora-api-prod.federico-zaragoza.workers.dev` |
+| **Frontend (Pages)** | `planora-web-dev.pages.dev` | `planora-web-31d.pages.dev` |
+| **Base de datos** | `planora-d1-dev` | `planora-d1-prod` |
+| **Despliegue** | Automático en cada push a `develop` o `main` | Tras aprobación manual (Environment `production`) |
+
+- **Secretos por Environment:** `CLOUDFLARE_API_TOKEN` (Workers, Pages y D1 con permiso Edit), `CLOUDFLARE_ACCOUNT_ID`, `JWT_SECRET` (distinto por ambiente), `SENTRY_DSN` y `VITE_SENTRY_DSN`. **Variables:** `CF_PAGES_PROJECT`, `FRONTEND_URL`, `VITE_API_URL` y `D1_DATABASE_ID`.
+- **Healthcheck:** `GET /api/v1/health` reporta el ambiente, el estado de Sentry y la conexión con D1.
+- **APM con Sentry:** errores, trazas y logs estructurados por petición. Verificación con `GET /api/v1/apm/test?mode=error|message|log` o desde el panel de APM del portal de administrador.
+- **Métricas:** Cloudflare → Workers & Pages → `planora-api-dev` / `planora-api-prod` → *Metrics* (requests, errores, CPU y memoria).
 
 ---
 
@@ -747,7 +798,7 @@ gantt
 | **F5 — Integración** | 05/11 – 12/11 | M5 | #09 (R2), integración de #15 |
 | **F6 — Pruebas Unitarias** | 12/11 – 17/11 | M6 | #16 |
 | **F7 — CI/CD, Docker y Deploy** | 17/11 – 21/11 | M7, M8, M9 | #17 – #21 |
-| **F8 — Documentación y Cierre** | 21/11 – 24/11 | M10 | #22, #23 |
+| **F8 — Documentación y Cierre** | 21/11 – 24/11 | M10 | #22 |
 
 ### Detalle de Fases (Calendario Oficial: 04/10/2026 al 24/11/2026):
 - **Fase 1 — Análisis y Diseño (04/10/2026 – 10/10/2026):**  
@@ -922,6 +973,8 @@ La estrategia prioriza la verificación de la **capa de dominio y lógica de neg
 | **CP-AGE-04** | Agenda y Cronograma | 4.1 – 4.3 | Unitaria / Algorítmica | #12 | Detección de choques por locación y por responsable. |
 | **CP-SEC-05** | Usuarios y Seguridad | 5.1 – 5.4 | Integración / Seguridad | #03, #04, #05 | 403 a clientes, 404 entre tenants e invalidación de sesiones. |
 
+**Resultado de la entrega v1.0.0:** 69 pruebas en verde y cobertura global de **92.5%** (meta $\ge 85\%$ en dominio). Además de los cinco casos formales, se prueban el esquema D1 (11 tablas, índices, FK compuesta invitado → mesa y seed), el CRUD de clientes y eventos, las tareas vencidas, el dashboard y los logs de Sentry. El pipeline publica el **UAT Report** (JUnit) en cada ejecución.
+
 ---
 
 # 10. GitHub Project Board y Plan de Trabajo
@@ -970,7 +1023,7 @@ flowchart LR
 | **M9** | Despliegue en Producción a Cloudflare Workers y Pages | 21/11/2026 |
 | **M10** | Documentación Final y Preparación de la Defensa | 24/11/2026 |
 
-### 10.3 Backlog de 23 Issues
+### 10.3 Backlog de 22 Issues
 
 | # Issue | Título del Issue | Milestone | Prioridad | Dependencias | Criterio de Aceptación |
 |:-------:|------------------|:---------:|:---------:|:------------:|------------------------|
@@ -996,13 +1049,12 @@ flowchart LR
 | **#20** | Automatización de Construcción y Push a Docker Hub | M8 | Crítica | #17, #18, #19 | Imágenes con tags `latest` y `sha-<commit>` publicadas en Docker Hub. |
 | **#21** | Automatización de Despliegue a Cloudflare Workers y Pages con Wrangler | M9 | Crítica | #20 | Merge a `main` despliega API, frontend y migraciones D1. |
 | **#22** | Documentación Técnica de Arquitectura y Especificación en Wiki | M10 | Alta | Todas | Wiki completa y alineada con el código entregado. |
-| **#23** | Elaboración de Guion y Estructura de Diapositivas de Presentación | M10 | Alta | #22 | Presentación y guion listos para la defensa. |
+
+> Estado de la entrega v1.0.0: los 22 issues están cerrados; cada uno se integró con su propia rama `feature/NN-<slug>` y Pull Request hacia `develop`, y la release `develop` → `main` desplegó a producción tras la aprobación manual.
 
 ---
 
 # 11. Conclusión
-
-El proyecto **PLANORA** representa una propuesta de ingeniería de software sólida y realizable individualmente en el periodo del semestre.
 
 **PLANORA** se sustenta en una problemática identificada mediante una exploración inicial con una persona dedicada a la organización de eventos, y ataca los mayores dolores de cabeza de la profesión: el conteo de invitados, la asignación de mesas, la prevención de riesgos por alergias alimentarias y el control contra sobrecostos financieros.
 
