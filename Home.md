@@ -495,7 +495,7 @@ flowchart TD
 
 ### 7.2 Diagrama de Deployment y Pipeline CI/CD
 
-El flujo de desarrollo, pruebas, publicación en **Docker Hub** y despliegue a **Cloudflare** se estructura en dos pipelines continuos (`backend.yml` y `frontend.yml`). Un push a `develop` despliega solo a **Dev**; un merge a `main` despliega a **Dev** y, tras la aprobación manual del Environment `production` (Required reviewers), promueve a **Prod**:
+El CI/CD se divide en cuatro workflows de GitHub Actions, uno por componente y ambiente: `backend-dev.yml`, `backend-prod.yml`, `frontend-dev.yml` y `frontend-prod.yml`. Los workflows Dev corren las pruebas en cada Pull Request y despliegan al **Ambiente Dev** con cada push a `develop`; los workflows Prod corren con cada push a `main` y, tras la aprobación manual del Environment `production` (Required reviewers), despliegan al **Ambiente Prod**:
 
 ```mermaid
 %%{init: {
